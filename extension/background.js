@@ -8,6 +8,33 @@ chrome.storage.session.setAccessLevel({
   console.error("ChatGPT Auto Login: storage access level fout:", error);
 });
 
+// ================================
+// Windows App: volledig scherm tijdelijk toestaan
+// Rechtsklik op het extensie-icoon (of ⋮ in het puzzelstukmenu).
+// ================================
+const FULLSCREEN_MENU_ID = "windows-app-fullscreen-toestaan";
+const FULLSCREEN_KEY = "windowsAppFullscreenTot";
+const FULLSCREEN_DUUR_MS = 60 * 1000;
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.remove(FULLSCREEN_MENU_ID, () => {
+    void chrome.runtime.lastError;
+    chrome.contextMenus.create({
+      id: FULLSCREEN_MENU_ID,
+      title: "Windows App: volledig scherm 1 minuut toestaan",
+      contexts: ["action"]
+    });
+  });
+});
+
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId !== FULLSCREEN_MENU_ID) return;
+
+  chrome.storage.local.set({
+    [FULLSCREEN_KEY]: Date.now() + FULLSCREEN_DUUR_MS
+  });
+});
+
 chrome.action.onClicked.addListener(async (tab) => {
   try {
     await startChatGPTLogin(tab.id);

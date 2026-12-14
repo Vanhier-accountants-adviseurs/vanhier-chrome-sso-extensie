@@ -110,6 +110,34 @@ if (location.hostname === "app.paytsoftware.com") {
     }
 }
 
+// Nmbrs Reporting
+if (location.hostname === "auth.reporting.nmbrs.com") {
+    function klikMicrosoftNmbrsReporting() {
+        const link = document.querySelector('[data-testid="microsoft-authenticate-link"]');
+
+        if (link) {
+            console.log("Nmbrs Reporting: Microsoft-link gevonden");
+            link.click();
+            return true;
+        }
+
+        return false;
+    }
+
+    if (!klikMicrosoftNmbrsReporting()) {
+        const observer = new MutationObserver(() => {
+            if (klikMicrosoftNmbrsReporting()) {
+                observer.disconnect();
+            }
+        });
+
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true
+        });
+    }
+}
+
 // MochaDocs
 if (location.hostname === "auth2.mochadocs.com") {
     (async function initMochaDocsLogin() {

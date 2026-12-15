@@ -296,7 +296,18 @@ done
 rm -rf "$BUILD_DIR"
 info "Gedeployd."
 
-HOST="$(az functionapp show -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" --query defaultHostName -o tsv)"
+# Hostnaam opvragen. Nieuwe apps kunnen een unieke naam krijgen (bijv.
+# naam-abc123.westeurope-01.azurewebsites.net), dus nooit aannemen.
+HOST="$(az functionapp show -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+  --query "defaultHostName || properties.defaultHostName || hostNames[0]" -o tsv 2>/dev/null || true)"
+if [[ -z "$HOST" || "$HOST" == "None" ]]; then
+  SITE_ID="/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.Web/sites/$FUNCTION_APP"
+  HOST="$(az rest --method GET --uri "https://management.azure.com$SITE_ID?api-version=2024-04-01" \
+    --query "properties.defaultHostName || properties.hostNames[0]" -o tsv 2>/dev/null || true)"
+fi
+[[ "$HOST" =~ ^[a-z0-9.-]+\.azurewebsites\.net$ ]] ||
+  fout "Hostnaam van $FUNCTION_APP niet gevonden (kreeg: '$HOST'). Config is niet aangepast."
+info "Hostnaam: $HOST"
 FUNCTION_URL="https://$HOST/api/GetTwinfieldLogin"
 
 # ---------- Extensie-config bijwerken ----------
@@ -312,7 +323,8 @@ if [[ "$ALLEEN_CODE" == false ]]; then
     fs.writeFileSync(process.env.CONFIG_JS, c);
 
     let m = fs.readFileSync(process.env.MANIFEST, "utf8");
-    m = m.replace(/https:\/\/func-[^"]*\.azurewebsites\.net\/\*/, `https://${process.env.HOST}/*`);
+    // Vervangt de func-...-host, of een lege "https:///*" van een eerdere mislukte run.
+    m = m.replace(/https:\/\/(func-[^"]*\.azurewebsites\.net)?\/\*/, `https://${process.env.HOST}/*`);
     fs.writeFileSync(process.env.MANIFEST, m);
   '
   info "extension/config.js en extension/manifest.json bijgewerkt."

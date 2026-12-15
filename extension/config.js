@@ -8,9 +8,9 @@ const CONFIG = {
   // Twinfield. clientId en twinfieldFunctionUrl worden ingevuld door azure-function/deploy.sh.
   // Elke omgeving heeft een eigen app-registratie, zodat het aanmeldlogboek in Entra laat zien
   // welke omgeving is gebruikt. "kaart" is de titel (h4) op de omgevingskeuze van Wolters Kluwer.
-  twinfieldFunctionUrl: "https://func-vanhier-sso.azurewebsites.net/api/GetTwinfieldLogin",
+  twinfieldFunctionUrl: "https:///api/GetTwinfieldLogin",
   twinfieldOmgevingen: {
-    vanhier: { clientId: "NOG-INVULLEN-DOOR-DEPLOY", kaart: "VANHIERBV" },
-    kaaphoorn: { clientId: "NOG-INVULLEN-DOOR-DEPLOY", kaart: "KAAPHOORN" }
+    vanhier: { clientId: "58f8ec8a-e44b-442f-add6-f5c3fef438fe", kaart: "VANHIERBV" },
+    kaaphoorn: { clientId: "65769bcf-6e46-464c-afcf-c81ce79400f6", kaart: "KAAPHOORN" }
   }
 };

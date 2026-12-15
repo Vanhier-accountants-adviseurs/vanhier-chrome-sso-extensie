@@ -139,34 +139,39 @@ if (location.hostname === "auth.reporting.nmbrs.com") {
 }
 
 // Hyarchis (Kaap Hoorn)
-if (
-    location.hostname === "kaaphoor.hyarchis.com" &&
-    location.pathname.startsWith("/webfind/login")
-) {
-    function klikLoginHyarchis() {
-        const button = document.querySelector('[data-test-id="login-button"]');
+// De app wisselt zelf van pagina (zonder herladen), dus het script draait op
+// het hele domein en let op wanneer /webfind/login in beeld is. De eerste klik
+// kan te vroeg zijn (knop staat er al, maar doet nog niets); daarom maximaal
+// 3 pogingen met 1,5 seconde ertussen, zolang de knop er nog staat.
+if (location.hostname === "kaaphoor.hyarchis.com") {
+    let hyarchisPogingen = 0;
+    let hyarchisLaatsteKlik = 0;
 
-        if (button) {
-            console.log("Hyarchis: login-knop gevonden");
-            button.click();
-            return true;
+    function controleerHyarchis() {
+        if (!location.pathname.startsWith("/webfind/login")) {
+            hyarchisPogingen = 0;
+            return;
         }
 
-        return false;
+        const button = document.querySelector('[data-test-id="login-button"]');
+        if (!button || button.disabled) return;
+        if (hyarchisPogingen >= 3 || Date.now() - hyarchisLaatsteKlik < 1500) return;
+
+        hyarchisPogingen++;
+        hyarchisLaatsteKlik = Date.now();
+        console.log(`Hyarchis: login-knop klikken (poging ${hyarchisPogingen})`);
+        button.click();
     }
 
-    if (!klikLoginHyarchis()) {
-        const observer = new MutationObserver(() => {
-            if (klikLoginHyarchis()) {
-                observer.disconnect();
-            }
-        });
+    new MutationObserver(controleerHyarchis).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["disabled"]
+    });
 
-        observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-    }
+    setInterval(controleerHyarchis, 500);
+    controleerHyarchis();
 }
 
 // MochaDocs

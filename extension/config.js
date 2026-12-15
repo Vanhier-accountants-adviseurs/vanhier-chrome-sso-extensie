@@ -4,11 +4,13 @@ const CONFIG = {
   apiScope: "api://006444ab-f782-4202-a1c7-8fa48d5e0d52/access_as_user",
   graphScope: "https://graph.microsoft.com/User.Read",
   functionUrl: "https://vanhier-custom-sso-aughfmd8ebakazeq.westeurope-01.azurewebsites.net/api/GetChatGPTLogin",
-  twinfieldFunctionUrl: "https://vanhier-custom-sso-aughfmd8ebakazeq.westeurope-01.azurewebsites.net/api/GetTwinfieldLogin",
 
-  // Omgeving per startpagina. "kaart" is de titel (h4) op de omgevingskeuze van Wolters Kluwer.
+  // Twinfield. clientId en twinfieldFunctionUrl worden ingevuld door azure-function/deploy.sh.
+  // Elke omgeving heeft een eigen app-registratie, zodat het aanmeldlogboek in Entra laat zien
+  // welke omgeving is gebruikt. "kaart" is de titel (h4) op de omgevingskeuze van Wolters Kluwer.
+  twinfieldFunctionUrl: "https://func-vanhier-sso.azurewebsites.net/api/GetTwinfieldLogin",
   twinfieldOmgevingen: {
-    vanhier: { kaart: "VANHIERBV" },
-    kaaphoorn: { kaart: "KAAPHOORN" }
+    vanhier: { clientId: "NOG-INVULLEN-DOOR-DEPLOY", kaart: "VANHIERBV" },
+    kaaphoorn: { clientId: "NOG-INVULLEN-DOOR-DEPLOY", kaart: "KAAPHOORN" }
   }
 };

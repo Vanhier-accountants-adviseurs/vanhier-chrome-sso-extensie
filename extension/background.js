@@ -165,7 +165,15 @@ async function getTwinfieldOtp() {
 }
 
 async function callTwinfieldFunction(omgeving, onderdeel) {
-  const token = await getAccessTokenCached(CONFIG.apiScope);
+  const clientId = CONFIG.twinfieldOmgevingen[omgeving]?.clientId;
+
+  if (!clientId || clientId.startsWith("NOG-")) {
+    throw new Error(`Geen app-registratie ingesteld voor Twinfield ${omgeving}`);
+  }
+
+  // Token van de app-registratie van deze omgeving ("Twinfield - Vanhier" of
+  // "Twinfield - Kaap Hoorn"), zodat de aanmelding per omgeving in Entra staat.
+  const token = await getAccessTokenCached(`api://${clientId}/access_as_user`, clientId);
 
   const url = new URL(CONFIG.twinfieldFunctionUrl);
   url.searchParams.set("omgeving", omgeving);
@@ -226,18 +234,19 @@ function navigateAndWait(tabId, url, timeout) {
 // (de OTP-code) geen nieuw Microsoft-loginvenster opent.
 const tokenCache = {};
 
-async function getAccessTokenCached(scope) {
-  const cached = tokenCache[scope];
+async function getAccessTokenCached(scope, clientId = CONFIG.clientId) {
+  const cacheKey = `${clientId} ${scope}`;
+  const cached = tokenCache[cacheKey];
 
   if (cached && cached.verlooptOp > Date.now()) {
     return cached.token;
   }
 
   const token =
-    (await getAccessToken(scope, false)) ||
-    (await getAccessToken(scope, true));
+    (await getAccessToken(scope, false, clientId)) ||
+    (await getAccessToken(scope, true, clientId));
 
-  tokenCache[scope] = {
+  tokenCache[cacheKey] = {
     token,
     verlooptOp: Date.now() + 5 * 60 * 1000
   };
@@ -271,7 +280,7 @@ async function getLoginData() {
   return data;
 }
 
-async function getAccessToken(scope, interactive = true) {
+async function getAccessToken(scope, interactive = true, clientId = CONFIG.clientId) {
   const redirectUri = chrome.identity.getRedirectURL("entra");
   const state = crypto.randomUUID();
   const verifier = randomString(64);
@@ -281,7 +290,7 @@ async function getAccessToken(scope, interactive = true) {
     `https://login.microsoftonline.com/${CONFIG.tenantId}/oauth2/v2.0/authorize`
   );
 
-  authorizeUrl.searchParams.set("client_id", CONFIG.clientId);
+  authorizeUrl.searchParams.set("client_id", clientId);
   authorizeUrl.searchParams.set("response_type", "code");
   authorizeUrl.searchParams.set("redirect_uri", redirectUri);
   authorizeUrl.searchParams.set("response_mode", "query");
@@ -334,7 +343,7 @@ async function getAccessToken(scope, interactive = true) {
         "Content-Type": "application/x-www-form-urlencoded"
       },
       body: new URLSearchParams({
-        client_id: CONFIG.clientId,
+        client_id: clientId,
         grant_type: "authorization_code",
         code,
         redirect_uri: redirectUri,

@@ -18,7 +18,7 @@
     <h1>Inloggen bij Twinfield</h1>
     <p class="omgeving">Omgeving: <strong>Kaap Hoorn</strong></p>
 
-    <ol class="stappen" id="stappen" aria-label="Voortgang"></ol>
+    <div class="bezig" id="bezig" aria-hidden="true"><span class="spinner"></span></div>
 
     <p class="status" id="status" role="status" aria-live="polite"></p>
 
@@ -26,15 +26,6 @@
       <p id="fout-tekst"></p>
       <div class="knoppen">
         <button class="primair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
-        <button class="secundair" type="button" data-actie="tonen">Inlogscherm tonen</button>
-      </div>
-    </div>
-
-    <div class="melding traag" id="traag" hidden>
-      <p>Dit duurt langer dan normaal. Je kunt het inlogscherm bekijken en zelf verder gaan.</p>
-      <div class="knoppen">
-        <button class="secundair" type="button" data-actie="tonen">Inlogscherm tonen</button>
-        <button class="secundair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
       </div>
     </div>
 
@@ -44,8 +35,6 @@
         <button class="secundair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
       </div>
     </div>
-
-    <p class="voet" id="voet">Je wordt automatisch doorgestuurd naar Twinfield.</p>
   </main>
 
   <script src="/vanhier-chrome-sso-extensie/twinfield/start.js"></script>

@@ -1,10 +1,10 @@
 // ================================
 // Twinfield Auto Login (content script)
 //
-// 1. Op de startpagina's: brug tussen de pagina (ontwerp, voortgang) en de
+// 1. Op de startpagina's: brug tussen de pagina (ontwerp, status) en de
 //    service worker (twinfield-background.js).
-// 2. Op de loginpagina's: voert de stappen uit, maar alleen in het
-//    achtergrondtabblad dat de service worker voor deze login heeft geopend.
+// 2. Op de loginpagina's: voert de stappen uit, maar alleen in het tabblad
+//    waarin de login vanaf de startpagina is gestart.
 //    Elke stap wordt bij de service worker "geclaimd", zodat hij maar één keer
 //    gebeurt, en de gegevens komen pas op het moment dat ze nodig zijn.
 // ================================
@@ -37,10 +37,6 @@
             }
         });
 
-        document.addEventListener("vanhier-twinfield-actie", (event) => {
-            chrome.runtime.sendMessage({ type: "twinfield-actie", actie: event.detail });
-        });
-
         document.documentElement.dataset.vanhierExtensie = "1";
         naarPagina({ extensie: true });
 
@@ -50,10 +46,9 @@
 
     // ---------- Loginpagina's ----------
     //
-    // Snelheid: dit tabblad staat op de achtergrond, en daar laat Chrome timers
-    // maar één keer per seconde lopen. Daarom reageert dit script op
-    // wijzigingen in de pagina (MutationObserver) en wacht het nergens met
-    // setTimeout, behalve als vangnet.
+    // Snelheid: dit script reageert direct op wijzigingen in de pagina
+    // (MutationObserver) en wacht nergens met vaste tijden. Een interval van
+    // 1 seconde blijft alleen als vangnet.
 
     let actiefCache = null;
     let actiefGevraagdOp = 0;

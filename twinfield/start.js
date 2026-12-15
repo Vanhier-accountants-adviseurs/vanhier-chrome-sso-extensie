@@ -119,6 +119,10 @@
       return;
     }
 
+    if (typeof bericht.ms === "number") {
+      console.log(`[Twinfield] ${bericht.stap || (bericht.fout ? "fout" : "status")} na ${(bericht.ms / 1000).toFixed(1)} s`);
+    }
+
     if (bericht.fout) return toonFout(bericht.fout, bericht.kanTonen);
     if (bericht.handmatig) return handmatig();
     if (bericht.stap) naarStap(bericht.stap);

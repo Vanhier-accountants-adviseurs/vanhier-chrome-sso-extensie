@@ -74,8 +74,26 @@
         await chrome.storage.session.remove(KEY);
     }
 
+    // Op de pagina en zichtbaar. Knoppen mogen nog uit staan: die gaan
+    // pas aan als het veld is ingevuld.
     function zichtbaar(element) {
-        return !!element && element.offsetParent !== null && !element.disabled;
+        return !!element && element.getClientRects().length > 0;
+    }
+
+    // Wacht tot de knop aan staat (na het invullen) en klik dan.
+    async function klikZodraActief(knop, naam, timeout = 5000) {
+        const start = Date.now();
+
+        while (knop.disabled || knop.getAttribute("aria-disabled") === "true") {
+            if (Date.now() - start > timeout) {
+                console.warn(`Twinfield SSO: knop "${naam}" blijft uitgeschakeld`);
+                return false;
+            }
+            await sleep(100);
+        }
+
+        knop.click();
+        return true;
     }
 
     // Waarde zetten op een manier die Angular-formulieren oppikken.
@@ -94,6 +112,7 @@
             inputType: "insertText",
             data: value
         }));
+        input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: value.slice(-1) }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
         input.dispatchEvent(new Event("blur", { bubbles: true }));
     }
@@ -113,9 +132,18 @@
         }
     }
 
+    let geenLoginGemeld = false;
+
     async function stap() {
         const state = await getState();
-        if (!state) return;
+
+        if (!state) {
+            if (!geenLoginGemeld) {
+                geenLoginGemeld = true;
+                console.log("Twinfield SSO: geen lopende login (start via een startpagina)");
+            }
+            return;
+        }
 
         // 1. login.twinfield.com: "Login met Wolters Kluwer Account"
         if (location.hostname === "login.twinfield.com") {
@@ -139,7 +167,7 @@
                 console.log("Twinfield SSO: gebruikersnaam");
                 setInputValue(username, state.username);
                 await sleep(200);
-                volgende.click();
+                await klikZodraActief(volgende, "Volgende");
             }
             return;
         }
@@ -153,7 +181,7 @@
                 console.log("Twinfield SSO: wachtwoord");
                 setInputValue(wachtwoord, state.password);
                 await sleep(200);
-                inloggen.click();
+                await klikZodraActief(inloggen, "Inloggen");
             }
             return;
         }
@@ -203,7 +231,7 @@
 
             setInputValue(codeInput, response.totpCode);
             await sleep(200);
-            doorgaan.click();
+            await klikZodraActief(doorgaan, "Doorgaan");
 
             // Klaar: gegevens direct weggooien.
             await stoppen();

@@ -45,10 +45,16 @@ async function twinfieldWissen() {
   await chrome.storage.session.remove(TWINFIELD_KEY);
 }
 
+// Starttijd van de huidige login, voor de tijdmeting per stap.
+let twinfieldStartTijd = Date.now();
+
 function twinfieldStatus(startTabId, status) {
   if (!startTabId) return;
 
-  chrome.tabs.sendMessage(startTabId, { type: "twinfield-status", ...status })
+  const ms = Date.now() - twinfieldStartTijd;
+  console.log(`Twinfield: ${JSON.stringify(status)} na ${(ms / 1000).toFixed(1)} s`);
+
+  chrome.tabs.sendMessage(startTabId, { type: "twinfield-status", ms, ...status })
     .catch(() => {});
 }
 
@@ -79,17 +85,12 @@ async function startTwinfieldLogin(startTabId, omgeving) {
 
   await twinfieldAfbreken();
 
+  twinfieldStartTijd = Date.now();
+  twinfieldOtpVooraf = null;
   twinfieldStatus(startTabId, { stap: "toegang" });
 
-  // Eerst de gegevens ophalen: zonder toegang wordt er niets geopend.
-  const data = await callTwinfieldFunction(omgeving, "login");
-
-  if (!data.username || !data.password) {
-    throw new Error("De server gaf geen inloggegevens terug.");
-  }
-
-  twinfieldStatus(startTabId, { stap: "uitloggen" });
-
+  // Tegelijk: gegevens ophalen (token + Function) en in het achtergrondtabblad
+  // uitloggen. Zonder toegang wordt het tabblad direct weer gesloten.
   const startTab = await chrome.tabs.get(startTabId);
   const worker = await chrome.tabs.create({
     url: "about:blank",
@@ -98,6 +99,26 @@ async function startTwinfieldLogin(startTabId, omgeving) {
     index: startTab.index + 1,
     openerTabId: startTabId
   });
+
+  const uitloggen = navigateAndWait(worker.id, TWINFIELD_LOGOFF_URL, 15000);
+  uitloggen.catch(() => {});
+
+  let data;
+
+  try {
+    data = await callTwinfieldFunction(omgeving, "login");
+
+    if (!data.username || !data.password) {
+      throw new Error("De server gaf geen inloggegevens terug.");
+    }
+  } catch (error) {
+    await twinfieldTabSluiten(worker.id);
+    throw error;
+  }
+
+  twinfieldStatus(startTabId, { stap: "uitloggen" });
+
+  await uitloggen;
 
   await twinfieldOpslaan({
     omgeving,
@@ -110,11 +131,44 @@ async function startTwinfieldLogin(startTabId, omgeving) {
     gedaan: {}
   });
 
-  await navigateAndWait(worker.id, TWINFIELD_LOGOFF_URL, 15000);
-
   twinfieldStatus(startTabId, { stap: "gegevens" });
 
   await chrome.tabs.update(worker.id, { url: TWINFIELD_LOGIN_URL });
+}
+
+// ---------- Verificatiecode ----------
+// De code wordt al opgehaald zodra de omgeving gekozen wordt, zodat hij klaar
+// ligt als het codeveld verschijnt. Alleen gebruiken als hij nog minstens
+// 3 seconden geldig is; anders een nieuwe ophalen.
+let twinfieldOtpVooraf = null;
+
+function twinfieldOtpOphalen(omgeving) {
+  const promise = callTwinfieldFunction(omgeving, "otp").then(otp => {
+    if (!otp.totpCode) throw new Error("De server gaf geen verificatiecode terug.");
+    return { code: otp.totpCode, opgehaaldOp: Date.now() };
+  });
+  promise.catch(() => {});
+  return promise;
+}
+
+function twinfieldOtpNogGeldig({ opgehaaldOp }) {
+  const venster = Math.floor(opgehaaldOp / 30000);
+  const nu = Date.now();
+  return Math.floor(nu / 30000) === venster && 30000 - (nu % 30000) > 3000;
+}
+
+async function twinfieldOtp(omgeving) {
+  if (twinfieldOtpVooraf) {
+    try {
+      const vooraf = await twinfieldOtpVooraf;
+      twinfieldOtpVooraf = null;
+      if (twinfieldOtpNogGeldig(vooraf)) return vooraf.code;
+    } catch {
+      twinfieldOtpVooraf = null;
+    }
+  }
+
+  return (await twinfieldOtpOphalen(omgeving)).code;
 }
 
 // ---------- Stappen (vanuit het worker-tabblad) ----------
@@ -140,15 +194,12 @@ async function twinfieldClaim(sender, stap) {
   if (stap === "gebruikersnaam") return { ok: true, waarde: state.username };
   if (stap === "wachtwoord") return { ok: true, waarde: state.password };
 
+  if (stap === "omgeving") {
+    twinfieldOtpVooraf = twinfieldOtpOphalen(state.omgeving);
+  }
+
   if (stap === "code") {
-    // De code wordt pas op het laatste moment opgehaald, zodat hij nog geldig is.
-    const otp = await callTwinfieldFunction(state.omgeving, "otp");
-
-    if (!otp.totpCode) {
-      throw new Error("De server gaf geen verificatiecode terug.");
-    }
-
-    return { ok: true, waarde: otp.totpCode };
+    return { ok: true, waarde: await twinfieldOtp(state.omgeving) };
   }
 
   return { ok: true };

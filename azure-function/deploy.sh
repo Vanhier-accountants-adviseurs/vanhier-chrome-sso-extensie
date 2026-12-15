@@ -6,6 +6,9 @@
 #   ./deploy.sh                 alles aanmaken/bijwerken en code deployen
 #   ./deploy.sh --gegevens      ook de Twinfield-gegevens opnieuw invoeren
 #   ./deploy.sh --alleen-code   alleen de code opnieuw deployen
+#   ./deploy.sh --altijd-klaar  één instantie altijd warm houden (geen koude start,
+#                               ca. $5 per maand bij 512 MB)
+#   ./deploy.sh --koud          terug naar standaard (alleen betalen per gebruik)
 #
 # Nodig: Azure CLI (brew install azure-cli), Node.js 20+ (brew install node), zip.
 # Rechten: Contributor op rg-vanhier-tools, en in Entra: app-registraties
@@ -47,10 +50,13 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 GEGEVENS_OPNIEUW=false
 ALLEEN_CODE=false
+ALTIJD_KLAAR=""
 for arg in "$@"; do
   case "$arg" in
     --gegevens) GEGEVENS_OPNIEUW=true ;;
     --alleen-code) ALLEEN_CODE=true ;;
+    --altijd-klaar) ALTIJD_KLAAR=aan ;;
+    --koud) ALTIJD_KLAAR=uit ;;
     *) echo "Onbekende optie: $arg"; exit 1 ;;
   esac
 done
@@ -277,6 +283,21 @@ if [[ "$ALLEEN_CODE" == false ]]; then
     --settings "@$SETTINGS_FILE" --only-show-errors >/dev/null
   rm -f "$SETTINGS_FILE"
   info "Opgeslagen."
+fi
+
+# ---------- Koude start ----------
+if [[ "$ALTIJD_KLAAR" == "aan" ]]; then
+  stap "Eén instantie altijd klaar zetten (512 MB)"
+  az functionapp scale config set -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --instance-memory 512 --only-show-errors >/dev/null || fout "Instantiegrootte instellen mislukt."
+  az functionapp scale config always-ready set -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --settings http=1 --only-show-errors >/dev/null || fout "Always ready instellen mislukt."
+  info "Ingesteld. Kosten: ca. 512 MB x hele maand aan het basistarief."
+elif [[ "$ALTIJD_KLAAR" == "uit" ]]; then
+  stap "Always ready uitzetten"
+  az functionapp scale config always-ready delete -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --setting-names http --only-show-errors >/dev/null || fout "Always ready uitzetten mislukt."
+  info "Uitgezet."
 fi
 
 # ---------- Code deployen ----------

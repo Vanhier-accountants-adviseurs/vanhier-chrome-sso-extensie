@@ -10,7 +10,6 @@
 // ================================
 (() => {
     const SITE = "/vanhier-chrome-sso-extensie";
-    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
     // ---------- Startpagina's ----------
     if (location.hostname === "vanhier-accountants-adviseurs.github.io") {
@@ -50,15 +49,39 @@
     }
 
     // ---------- Loginpagina's ----------
+    //
+    // Snelheid: dit tabblad staat op de achtergrond, en daar laat Chrome timers
+    // maar één keer per seconde lopen. Daarom reageert dit script op
+    // wijzigingen in de pagina (MutationObserver) en wacht het nergens met
+    // setTimeout, behalve als vangnet.
+
+    let actiefCache = null;
+    let actiefGevraagdOp = 0;
+
     async function actief() {
+        if (actiefCache?.actief) return actiefCache;
+
+        // Niet actief: hooguit eens per seconde opnieuw vragen.
+        if (actiefCache && Date.now() - actiefGevraagdOp < 1000) return actiefCache;
+        actiefGevraagdOp = Date.now();
+
         try {
-            return await chrome.runtime.sendMessage({ type: "twinfield-actief" });
+            actiefCache = await chrome.runtime.sendMessage({ type: "twinfield-actief" });
         } catch {
-            return { actief: false };
+            actiefCache = { actief: false };
         }
+
+        return actiefCache;
     }
 
+    // Stappen die op deze pagina al zijn gevraagd, zodat er niet bij elke
+    // wijziging in de pagina opnieuw een bericht naar de service worker gaat.
+    const geclaimd = new Set();
+
     async function claim(stap) {
+        if (geclaimd.has(stap)) return { ok: false };
+        geclaimd.add(stap);
+
         try {
             return await chrome.runtime.sendMessage({ type: "twinfield-claim", stap });
         } catch {
@@ -93,20 +116,33 @@
         input.dispatchEvent(new Event("blur", { bubbles: true }));
     }
 
-    // Wacht tot de knop aan staat (na het invullen) en klik dan.
-    async function klikZodraActief(knop, naam, timeout = 5000) {
-        const start = Date.now();
+    const uitgeschakeld = (knop) =>
+        knop.disabled || knop.getAttribute("aria-disabled") === "true";
 
-        while (knop.disabled || knop.getAttribute("aria-disabled") === "true") {
-            if (Date.now() - start > timeout) {
-                console.warn(`Twinfield SSO: knop "${naam}" blijft uitgeschakeld`);
-                return false;
-            }
-            await sleep(100);
+    // Klik zodra de knop aan staat. Meestal is dat direct na het invullen;
+    // anders reageren op de wijziging van de knop (max. 5 seconden).
+    function klikZodraActief(knop, naam, timeout = 5000) {
+        if (!uitgeschakeld(knop)) {
+            knop.click();
+            return Promise.resolve(true);
         }
 
-        knop.click();
-        return true;
+        return new Promise(resolve => {
+            const klaar = (gelukt) => {
+                observer.disconnect();
+                clearTimeout(timer);
+                if (gelukt) knop.click();
+                else console.warn(`Twinfield SSO: knop "${naam}" blijft uitgeschakeld`);
+                resolve(gelukt);
+            };
+
+            const observer = new MutationObserver(() => {
+                if (!uitgeschakeld(knop)) klaar(true);
+            });
+            observer.observe(knop, { attributes: true });
+
+            const timer = setTimeout(() => klaar(!uitgeschakeld(knop)), timeout);
+        });
     }
 
     async function invullenEnKlikken(stap, input, knop, naam) {
@@ -115,7 +151,6 @@
 
         console.log(`Twinfield SSO: ${stap}`);
         setInputValue(input, antwoord.waarde);
-        await sleep(200);
         await klikZodraActief(knop, naam);
     }
 
@@ -192,13 +227,21 @@
     }
 
     let bezig = false;
+    let nogmaals = false;
 
     async function controleer() {
-        if (bezig) return;
+        if (bezig) {
+            nogmaals = true;
+            return;
+        }
+
         bezig = true;
 
         try {
-            await stap();
+            do {
+                nogmaals = false;
+                await stap();
+            } while (nogmaals);
         } catch (error) {
             console.error("Twinfield SSO fout:", error);
         } finally {
@@ -206,6 +249,14 @@
         }
     }
 
-    setInterval(controleer, 400);
+    new MutationObserver(controleer).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["disabled", "style", "class", "hidden"]
+    });
+
+    // Vangnet, voor het geval een wijziging niet als mutatie binnenkomt.
+    setInterval(controleer, 1000);
     controleer();
 })();

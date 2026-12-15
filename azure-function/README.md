@@ -25,6 +25,8 @@ cd azure-function
 ./deploy.sh                   # alles aanmaken of bijwerken + code deployen
 ./deploy.sh --gegevens        # Twinfield-gegevens wijzigen
 ./deploy.sh --alleen-code     # alleen nieuwe code deployen
+./deploy.sh --altijd-klaar    # één instantie altijd warm (geen koude start, ca. $5/maand)
+./deploy.sh --koud            # terug naar alleen betalen per gebruik
 ```
 
 Optioneel kun je direct groepen toewijzen:

@@ -54,6 +54,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
 
+  if (message?.type === "start-twinfield-login") {
+    const tabId = sender.tab?.id;
+    if (!tabId) return;
+
+    startTwinfieldLogin(tabId, message.omgeving).catch(async error => {
+      console.error("Twinfield Auto Login fout:", error);
+      await chrome.storage.session.remove(TWINFIELD_KEY);
+      chrome.tabs.sendMessage(tabId, {
+        type: "twinfield-fout",
+        melding: error.message
+      }).catch(() => {});
+    });
+    return;
+  }
+
+  if (message?.type === "get-twinfield-otp") {
+    getTwinfieldOtp()
+      .then(totpCode => sendResponse({ totpCode }))
+      .catch(error => {
+        console.error("Twinfield OTP ophalen fout:", error);
+        sendResponse({ totpCode: null });
+      });
+
+    return true;
+  }
+
   if (message?.type === "get-mochadocs-email") {
     getMochaDocsEmail()
       .then(email => sendResponse({ email }))
@@ -82,6 +108,141 @@ async function startChatGPTLogin(tabId) {
   await chrome.tabs.update(tabId, {
     url: "https://chatgpt.com/auth/login"
   });
+}
+
+// ================================
+// Twinfield Auto Login
+// Gestart vanaf /start-twinfield-vanhier/ of /start-twinfield-kaaphoorn/
+// ================================
+const TWINFIELD_KEY = "twinfieldLogin";
+
+async function startTwinfieldLogin(tabId, omgeving) {
+  const instellingen = CONFIG.twinfieldOmgevingen[omgeving];
+
+  if (!instellingen) {
+    throw new Error(`Onbekende Twinfield-omgeving: ${omgeving}`);
+  }
+
+  // Eerst de gegevens ophalen: zonder toegang blijft de gebruiker op de startpagina.
+  const data = await callTwinfieldFunction(omgeving, "login");
+
+  if (!data.username || !data.password) {
+    throw new Error("Function response mist username/password");
+  }
+
+  await chrome.storage.session.set({
+    [TWINFIELD_KEY]: {
+      omgeving,
+      kaart: instellingen.kaart,
+      username: data.username,
+      password: data.password,
+      gestartOp: Date.now()
+    }
+  });
+
+  await navigateAndWait(tabId, "https://accounting2.twinfield.com/logoff/", 15000);
+
+  await chrome.tabs.update(tabId, {
+    url: "https://login.twinfield.com"
+  });
+}
+
+async function getTwinfieldOtp() {
+  const { [TWINFIELD_KEY]: state } = await chrome.storage.session.get(TWINFIELD_KEY);
+
+  if (!state) {
+    throw new Error("Geen lopende Twinfield-login");
+  }
+
+  // De code wordt pas op het laatste moment opgehaald, zodat hij nog geldig is.
+  const data = await callTwinfieldFunction(state.omgeving, "otp");
+
+  if (!data.totpCode) {
+    throw new Error("Function response mist totpCode");
+  }
+
+  return data.totpCode;
+}
+
+async function callTwinfieldFunction(omgeving, onderdeel) {
+  const token = await getAccessTokenCached(CONFIG.apiScope);
+
+  const url = new URL(CONFIG.twinfieldFunctionUrl);
+  url.searchParams.set("omgeving", omgeving);
+  url.searchParams.set("onderdeel", onderdeel);
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/json"
+    }
+  });
+
+  const text = await response.text();
+
+  if (response.status === 403) {
+    throw new Error("Je hebt geen toegang tot deze Twinfield-omgeving.");
+  }
+
+  if (!response.ok) {
+    throw new Error(`Function HTTP ${response.status}: ${text}`);
+  }
+
+  return JSON.parse(text);
+}
+
+// Navigeert de tab en wacht tot de nieuwe pagina (inclusief redirects) geladen is.
+function navigateAndWait(tabId, url, timeout) {
+  return new Promise((resolve, reject) => {
+    let gestart = false;
+    let klaar = false;
+
+    const stop = () => {
+      if (klaar) return;
+      klaar = true;
+      chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timer);
+      resolve();
+    };
+
+    const listener = (updatedTabId, changeInfo) => {
+      if (updatedTabId !== tabId) return;
+      if (changeInfo.status === "loading") gestart = true;
+      if (changeInfo.status === "complete" && gestart) stop();
+    };
+
+    const timer = setTimeout(stop, timeout);
+
+    chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.update(tabId, { url }).catch(error => {
+      stop();
+      reject(error);
+    });
+  });
+}
+
+// Tokens hergebruiken binnen hun geldigheid, zodat de tweede aanroep
+// (de OTP-code) geen nieuw Microsoft-loginvenster opent.
+const tokenCache = {};
+
+async function getAccessTokenCached(scope) {
+  const cached = tokenCache[scope];
+
+  if (cached && cached.verlooptOp > Date.now()) {
+    return cached.token;
+  }
+
+  const token =
+    (await getAccessToken(scope, false)) ||
+    (await getAccessToken(scope, true));
+
+  tokenCache[scope] = {
+    token,
+    verlooptOp: Date.now() + 5 * 60 * 1000
+  };
+
+  return token;
 }
 
 async function getLoginData() {

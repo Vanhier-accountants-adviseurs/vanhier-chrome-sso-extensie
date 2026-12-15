@@ -18,7 +18,7 @@
     "https://auth2.mochadocs.com/*",
     "https://graph.microsoft.com/*",
     "https://vanhier-custom-sso-aughfmd8ebakazeq.westeurope-01.azurewebsites.net/*",
-    "https:///*",
+    "https://func-vanhier-sso.azurewebsites.net/*",
     "https://vanhier-accountants-adviseurs.github.io/*"
   ],
   "background": {

@@ -2,14 +2,52 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>Twinfield Vanhier login starten</title>
+  <title>Inloggen bij Twinfield – Vanhier BV</title>
+  <link rel="icon" href="/vanhier-chrome-sso-extensie/assets/vanhier-icoon.png">
+  <link rel="stylesheet" href="/vanhier-chrome-sso-extensie/twinfield/start.css">
 </head>
-<body style="font-family: Verdana, sans-serif;">
-  <div id="status">Twinfield-login (Vanhier) wordt gestart...</div>
-  <br>
-  Een moment geduld...
-  <br>
-  Blijft dit scherm langer dan 30 seconden staan? Check of de Chrome browser extensie "Vanhier Microsoft Login" is geïnstalleerd.
+<body data-omgeving-naam="Vanhier BV">
+  <div class="vorm vorm-cirkel" aria-hidden="true"></div>
+  <div class="vorm vorm-vlak" aria-hidden="true"></div>
+
+  <main class="kaart">
+    <img class="logo" src="/vanhier-chrome-sso-extensie/assets/vanhier-logo.png" alt="Vanhier, powered by piagroup">
+
+    <h1>Inloggen bij Twinfield</h1>
+    <p class="omgeving">Omgeving: <strong>Vanhier BV</strong></p>
+
+    <ol class="stappen" id="stappen" aria-label="Voortgang"></ol>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+
+    <div class="melding fout" id="fout" role="alert" hidden>
+      <p id="fout-tekst"></p>
+      <div class="knoppen">
+        <button class="primair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
+        <button class="secundair" type="button" data-actie="tonen">Inlogscherm tonen</button>
+      </div>
+    </div>
+
+    <div class="melding traag" id="traag" hidden>
+      <p>Dit duurt langer dan normaal. Je kunt het inlogscherm bekijken en zelf verder gaan.</p>
+      <div class="knoppen">
+        <button class="secundair" type="button" data-actie="tonen">Inlogscherm tonen</button>
+        <button class="secundair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
+      </div>
+    </div>
+
+    <div class="melding fout" id="geen-extensie" hidden>
+      <p>De Chrome-extensie <strong>Vanhier Microsoft Login</strong> is niet gevonden. Gebruik Google Chrome op een werkplek van Vanhier, of neem contact op met ICT.</p>
+      <div class="knoppen">
+        <button class="secundair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
+      </div>
+    </div>
+
+    <p class="voet" id="voet">Je wordt automatisch doorgestuurd naar Twinfield.</p>
+  </main>
+
+  <script src="/vanhier-chrome-sso-extensie/twinfield/start.js"></script>
 </body>
 </html>

@@ -1,13 +1,13 @@
 // ================================
 // Twinfield Auto Login (service worker)
 //
-// De gebruiker blijft op de startpagina (/start-twinfield-vanhier/ of
-// /start-twinfield-kaaphoorn/) en ziet daar de voortgang. Het inloggen gebeurt
-// in een tabblad op de achtergrond ("worker"). Zodra Twinfield geopend is,
-// gaat de startpagina naar Twinfield en wordt het achtergrondtabblad gesloten.
+// Gestart vanaf /start-twinfield-vanhier/ of /start-twinfield-kaaphoorn/.
+// De startpagina toont alleen "Toegang controleren". Daarna gaat hetzelfde
+// tabblad naar Twinfield (uitloggen, inloggen) en vult twinfield.js de
+// loginschermen in.
 //
-// Alleen het worker-tabblad krijgt gegevens, en elke stap wordt per login maar
-// één keer uitgevoerd (via twinfieldClaim).
+// Alleen dit tabblad krijgt gegevens, en elke stap wordt per login maar één
+// keer uitgevoerd (via twinfieldClaim).
 // ================================
 
 const TWINFIELD_KEY = "twinfieldLogin";
@@ -16,21 +16,13 @@ const TWINFIELD_LOGOFF_URL = "https://accounting2.twinfield.com/logoff/";
 const TWINFIELD_LOGIN_URL = "https://login.twinfield.com";
 const TWINFIELD_KLAAR_URL = /^https:\/\/accounting\d*\.twinfield\.com\/(?!logoff)/i;
 
-// Stap in de loginflow -> stap op de voortgangsbalk van de startpagina.
-const TWINFIELD_VOORTGANG = {
-  wkKnop: "gegevens",
-  gebruikersnaam: "gegevens",
-  wachtwoord: "gegevens",
-  omgeving: "omgeving",
-  code: "verifieren"
-};
-
 // ---------- State ----------
 async function twinfieldState() {
   const result = await chrome.storage.session.get(TWINFIELD_KEY);
   const state = result[TWINFIELD_KEY] || null;
 
   if (state && Date.now() - state.gestartOp > TWINFIELD_MAX_DUUR_MS) {
+    await twinfieldWissen();
     return null;
   }
 
@@ -48,77 +40,40 @@ async function twinfieldWissen() {
 // Starttijd van de huidige login, voor de tijdmeting per stap.
 let twinfieldStartTijd = Date.now();
 
-function twinfieldStatus(startTabId, status) {
-  if (!startTabId) return;
-
-  const ms = Date.now() - twinfieldStartTijd;
-  console.log(`Twinfield: ${JSON.stringify(status)} na ${(ms / 1000).toFixed(1)} s`);
-
-  chrome.tabs.sendMessage(startTabId, { type: "twinfield-status", ms, ...status })
-    .catch(() => {});
+function twinfieldLog(tekst) {
+  console.log(`Twinfield: ${tekst} na ${((Date.now() - twinfieldStartTijd) / 1000).toFixed(1)} s`);
 }
 
-async function twinfieldTabSluiten(tabId) {
-  if (!tabId) return;
-  await chrome.tabs.remove(tabId).catch(() => {});
-}
+function twinfieldStatus(tabId, status) {
+  twinfieldLog(JSON.stringify(status));
 
-// Een eventuele vorige login stoppen (bijv. na "Opnieuw proberen").
-async function twinfieldAfbreken() {
-  const result = await chrome.storage.session.get(TWINFIELD_KEY);
-  const oud = result[TWINFIELD_KEY];
-
-  await twinfieldWissen();
-
-  if (oud && !oud.handmatig) {
-    await twinfieldTabSluiten(oud.workerTabId);
-  }
+  chrome.tabs.sendMessage(tabId, {
+    type: "twinfield-status",
+    ms: Date.now() - twinfieldStartTijd,
+    ...status
+  }).catch(() => {});
 }
 
 // ---------- Starten ----------
-async function startTwinfieldLogin(startTabId, omgeving) {
+async function startTwinfieldLogin(tabId, omgeving) {
   const instellingen = CONFIG.twinfieldOmgevingen[omgeving];
 
   if (!instellingen) {
     throw new Error(`Onbekende Twinfield-omgeving: ${omgeving}`);
   }
 
-  await twinfieldAfbreken();
+  await twinfieldWissen();
 
   twinfieldStartTijd = Date.now();
   twinfieldOtpVooraf = null;
-  twinfieldStatus(startTabId, { stap: "toegang" });
+  twinfieldStatus(tabId, { stap: "toegang" });
 
-  // Tegelijk: gegevens ophalen (token + Function) en in het achtergrondtabblad
-  // uitloggen. Zonder toegang wordt het tabblad direct weer gesloten.
-  const startTab = await chrome.tabs.get(startTabId);
-  const worker = await chrome.tabs.create({
-    url: "about:blank",
-    active: false,
-    windowId: startTab.windowId,
-    index: startTab.index + 1,
-    openerTabId: startTabId
-  });
+  // Gegevens ophalen: zonder toegang blijft de gebruiker op de startpagina.
+  const data = await callTwinfieldFunction(omgeving, "login");
 
-  const uitloggen = navigateAndWait(worker.id, TWINFIELD_LOGOFF_URL, 15000);
-  uitloggen.catch(() => {});
-
-  let data;
-
-  try {
-    data = await callTwinfieldFunction(omgeving, "login");
-
-    if (!data.username || !data.password) {
-      throw new Error("De server gaf geen inloggegevens terug.");
-    }
-  } catch (error) {
-    await twinfieldTabSluiten(worker.id);
-    throw error;
+  if (!data.username || !data.password) {
+    throw new Error("De server gaf geen inloggegevens terug.");
   }
-
-  twinfieldStatus(startTabId, { stap: "uitloggen" });
-
-  await uitloggen;
 
   await twinfieldOpslaan({
     omgeving,
@@ -126,14 +81,16 @@ async function startTwinfieldLogin(startTabId, omgeving) {
     username: data.username,
     password: data.password,
     gestartOp: Date.now(),
-    startTabId,
-    workerTabId: worker.id,
+    tabId,
     gedaan: {}
   });
 
-  twinfieldStatus(startTabId, { stap: "gegevens" });
+  twinfieldStatus(tabId, { stap: "doorsturen" });
 
-  await chrome.tabs.update(worker.id, { url: TWINFIELD_LOGIN_URL });
+  await navigateAndWait(tabId, TWINFIELD_LOGOFF_URL, 15000);
+  twinfieldLog("uitgelogd");
+
+  await chrome.tabs.update(tabId, { url: TWINFIELD_LOGIN_URL });
 }
 
 // ---------- Verificatiecode ----------
@@ -152,9 +109,9 @@ function twinfieldOtpOphalen(omgeving) {
 }
 
 function twinfieldOtpNogGeldig({ opgehaaldOp }) {
-  const venster = Math.floor(opgehaaldOp / 30000);
   const nu = Date.now();
-  return Math.floor(nu / 30000) === venster && 30000 - (nu % 30000) > 3000;
+  return Math.floor(nu / 30000) === Math.floor(opgehaaldOp / 30000) &&
+    30000 - (nu % 30000) > 3000;
 }
 
 async function twinfieldOtp(omgeving) {
@@ -171,25 +128,17 @@ async function twinfieldOtp(omgeving) {
   return (await twinfieldOtpOphalen(omgeving)).code;
 }
 
-// ---------- Stappen (vanuit het worker-tabblad) ----------
+// ---------- Stappen (vanuit het tabblad) ----------
 async function twinfieldClaim(sender, stap) {
   const state = await twinfieldState();
 
-  if (!state || state.handmatig || sender.tab?.id !== state.workerTabId) {
-    return { ok: false };
-  }
-
-  if (state.gedaan[stap]) {
+  if (!state || sender.tab?.id !== state.tabId || state.gedaan[stap]) {
     return { ok: false };
   }
 
   state.gedaan[stap] = true;
   await twinfieldOpslaan(state);
-
-  const voortgang = TWINFIELD_VOORTGANG[stap];
-  if (voortgang) {
-    twinfieldStatus(state.startTabId, { stap: voortgang });
-  }
+  twinfieldLog(stap);
 
   if (stap === "gebruikersnaam") return { ok: true, waarde: state.username };
   if (stap === "wachtwoord") return { ok: true, waarde: state.password };
@@ -205,11 +154,10 @@ async function twinfieldClaim(sender, stap) {
   return { ok: true };
 }
 
-// Laat het worker-tabblad weten of het iets moet doen, en welke omgeving.
 async function twinfieldActief(sender) {
   const state = await twinfieldState();
 
-  if (!state || state.handmatig || sender.tab?.id !== state.workerTabId) {
+  if (!state || sender.tab?.id !== state.tabId) {
     return { actief: false };
   }
 
@@ -217,64 +165,26 @@ async function twinfieldActief(sender) {
 }
 
 // ---------- Afronden ----------
-async function twinfieldAfronden(state, url) {
-  await twinfieldWissen();
-
-  twinfieldStatus(state.startTabId, { stap: "openen" });
-
-  await chrome.tabs.update(state.startTabId, { url }).catch(() => {});
-  await twinfieldTabSluiten(state.workerTabId);
-}
-
+// Zodra Twinfield geladen is, de gegevens direct wissen.
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status !== "complete") return;
 
-  const state = await twinfieldState();
-  if (!state || tabId !== state.workerTabId || state.handmatig) return;
+  const result = await chrome.storage.session.get(TWINFIELD_KEY);
+  const state = result[TWINFIELD_KEY];
+  if (!state || tabId !== state.tabId) return;
 
   if (TWINFIELD_KLAAR_URL.test(tab.url || "") && state.gedaan.wachtwoord) {
-    await twinfieldAfronden(state, tab.url);
+    twinfieldLog("Twinfield geopend");
+    await twinfieldWissen();
   }
 });
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const result = await chrome.storage.session.get(TWINFIELD_KEY);
-  const state = result[TWINFIELD_KEY];
-  if (!state) return;
-
-  if (tabId === state.startTabId) {
-    // Startpagina gesloten: achtergrondlogin stoppen.
+  if (result[TWINFIELD_KEY]?.tabId === tabId) {
     await twinfieldWissen();
-    if (!state.handmatig) await twinfieldTabSluiten(state.workerTabId);
-    return;
-  }
-
-  if (tabId === state.workerTabId && !state.handmatig) {
-    await twinfieldWissen();
-    twinfieldStatus(state.startTabId, {
-      fout: "Het inlogtabblad is gesloten voordat het inloggen klaar was."
-    });
   }
 });
-
-// ---------- Acties vanaf de startpagina ----------
-async function twinfieldActie(sender, actie) {
-  const state = await twinfieldState();
-  if (!state || sender.tab?.id !== state.startTabId) return;
-
-  if (actie === "tonen") {
-    // Gebruiker neemt het over: automatisch invullen stoppen en het tabblad tonen.
-    await twinfieldOpslaan({
-      ...state,
-      username: null,
-      password: null,
-      handmatig: true
-    });
-
-    await chrome.tabs.update(state.workerTabId, { active: true }).catch(() => {});
-    twinfieldStatus(state.startTabId, { handmatig: true });
-  }
-}
 
 // ---------- Function ----------
 async function callTwinfieldFunction(omgeving, onderdeel) {
@@ -353,13 +263,13 @@ function navigateAndWait(tabId, url, timeout) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
     case "start-twinfield-login": {
-      const startTabId = sender.tab?.id;
-      if (!startTabId) return;
+      const tabId = sender.tab?.id;
+      if (!tabId) return;
 
-      startTwinfieldLogin(startTabId, message.omgeving).catch(async error => {
+      startTwinfieldLogin(tabId, message.omgeving).catch(async error => {
         console.error("Twinfield Auto Login fout:", error);
-        await twinfieldAfbreken();
-        twinfieldStatus(startTabId, { fout: error.message });
+        await twinfieldWissen();
+        twinfieldStatus(tabId, { fout: error.message });
       });
       return;
     }
@@ -371,16 +281,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "twinfield-claim":
       twinfieldClaim(sender, message.stap)
         .then(sendResponse)
-        .catch(async error => {
+        .catch(error => {
           console.error("Twinfield stap fout:", error);
-          const state = await twinfieldState();
-          if (state) twinfieldStatus(state.startTabId, { fout: error.message, kanTonen: true });
           sendResponse({ ok: false });
         });
       return true;
-
-    case "twinfield-actie":
-      twinfieldActie(sender, message.actie);
-      return;
   }
 });

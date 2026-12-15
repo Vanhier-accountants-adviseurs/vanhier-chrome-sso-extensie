@@ -36,6 +36,7 @@
         "https://auth.openai.com/*",
         "https://auth2.mochadocs.com/*",
         "https://auth.reporting.nmbrs.com/*",
+        "https://kaaphoor.hyarchis.com/webfind/login*",
         "https://vanhier-accountants-adviseurs.github.io/vanhier-chrome-sso-extensie/start-chatgpt/*"
       ],
       "js": ["content.js"],

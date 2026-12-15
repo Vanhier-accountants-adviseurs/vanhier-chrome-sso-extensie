@@ -1,0 +1,14 @@
+{
+  "name": "vanhier-sso-function",
+  "version": "1.0.0",
+  "description": "Vanhier SSO: Twinfield-gegevens voor de Chrome-extensie",
+  "private": true,
+  "main": "src/functions/*.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.6.0"
+  }
+}

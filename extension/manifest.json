@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vanhier Microsoft Login",
-  "description": "Automatiseert Microsoft SSO voor ondersteunde applicaties en ChatGPT. Blokkeert volledig scherm in Windows App.",
+  "description": "Automatiseert Microsoft SSO voor ondersteunde applicaties en ChatGPT en Twinfield. Blokkeert volledig scherm in Windows App.",
   "version": "1.10.0",
   "update_url": "https://vanhier-accountants-adviseurs.github.io/vanhier-chrome-sso-extensie/updates.xml",
   "permissions": [
@@ -18,6 +18,7 @@
     "https://auth2.mochadocs.com/*",
     "https://graph.microsoft.com/*",
     "https://vanhier-custom-sso-aughfmd8ebakazeq.westeurope-01.azurewebsites.net/*",
+    "https:///*",
     "https://vanhier-accountants-adviseurs.github.io/*"
   ],
   "background": {
@@ -38,6 +39,16 @@
         "https://vanhier-accountants-adviseurs.github.io/vanhier-chrome-sso-extensie/start-chatgpt/*"
       ],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://vanhier-accountants-adviseurs.github.io/vanhier-chrome-sso-extensie/start-twinfield-vanhier/*",
+        "https://vanhier-accountants-adviseurs.github.io/vanhier-chrome-sso-extensie/start-twinfield-kaaphoorn/*",
+        "https://login.twinfield.com/*",
+        "https://login.wolterskluwer.eu/*"
+      ],
+      "js": ["twinfield.js"],
       "run_at": "document_idle"
     },
     {

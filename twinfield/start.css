@@ -1,0 +1,211 @@
+:root {
+  --blauw: #005be0;
+  --cyaan: #00bdff;
+  --lichtblauw: #418fde;
+  --inkt: #0b1f3a;
+  --grijs: #5b6b80;
+  --lijn: #dfe7f2;
+  --achtergrond: #f3f7fd;
+  --rood: #c62f3a;
+  --rood-zacht: #fdf0f1;
+  --oranje: #a35b00;
+  --oranje-zacht: #fff6e8;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  color: var(--inkt);
+  background: var(--achtergrond);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  overflow-x: hidden;
+}
+
+/* Beeldmerk uit het logo als rustige achtergrondvorm. */
+.vorm {
+  position: fixed;
+  pointer-events: none;
+  z-index: 0;
+}
+.vorm-cirkel {
+  width: 620px; height: 620px;
+  right: -180px; top: -220px;
+  border-radius: 50%;
+  background: var(--cyaan);
+  opacity: .12;
+}
+.vorm-vlak {
+  width: 300px; height: 420px;
+  left: -60px; bottom: -120px;
+  background: var(--lichtblauw);
+  opacity: .10;
+}
+
+.kaart {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(11, 31, 58, .06), 0 12px 40px rgba(11, 31, 58, .08);
+  padding: 36px 36px 28px;
+}
+
+.logo { height: 44px; width: auto; display: block; }
+
+h1 {
+  font-size: 22px;
+  font-weight: 650;
+  margin: 28px 0 4px;
+  letter-spacing: -.01em;
+}
+
+.omgeving {
+  margin: 0 0 24px;
+  color: var(--grijs);
+  font-size: 15px;
+}
+.omgeving strong { color: var(--blauw); font-weight: 600; }
+
+/* ---------- Stappen ---------- */
+.stappen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+  font-size: 15px;
+  color: var(--grijs);
+  transition: color .2s;
+}
+
+/* Verbindingslijn tussen de bolletjes */
+.stap:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 33px;
+  width: 2px;
+  height: calc(100% - 24px);
+  background: var(--lijn);
+}
+.stap.klaar:not(:last-child)::after { background: var(--blauw); }
+
+.bol {
+  flex: none;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--lijn);
+  background: #fff;
+  display: grid;
+  place-items: center;
+  transition: background .2s, border-color .2s;
+}
+
+.stap.bezig { color: var(--inkt); font-weight: 600; }
+.stap.bezig .bol {
+  border-color: rgba(0, 91, 224, .2);
+  border-top-color: var(--blauw);
+  animation: draai .8s linear infinite;
+}
+
+.stap.klaar { color: var(--inkt); }
+.stap.klaar .bol {
+  background: var(--blauw);
+  border-color: var(--blauw);
+}
+.stap.klaar .bol::before {
+  content: "";
+  width: 6px; height: 11px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: translate(0, -1px) rotate(45deg);
+}
+
+.stap.fout { color: var(--rood); font-weight: 600; }
+.stap.fout .bol {
+  background: var(--rood);
+  border-color: var(--rood);
+  animation: none;
+}
+.stap.fout .bol::before {
+  content: "!";
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@keyframes draai { to { transform: rotate(360deg); } }
+
+/* ---------- Status en meldingen ---------- */
+.status {
+  margin: 22px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f1f6ff;
+  color: #1d3d6b;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 44px;
+}
+
+.melding {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.melding p { margin: 0 0 12px; }
+.melding.fout { background: var(--rood-zacht); color: #7d1d25; }
+.melding.traag { background: var(--oranje-zacht); color: #6b3d00; }
+
+.knoppen { display: flex; gap: 8px; flex-wrap: wrap; }
+
+button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 9px 14px;
+  cursor: pointer;
+  border: 1px solid var(--blauw);
+}
+.primair { background: var(--blauw); color: #fff; }
+.primair:hover { background: #004dc0; }
+.secundair { background: #fff; color: var(--blauw); }
+.secundair:hover { background: #f1f6ff; }
+button:focus-visible { outline: 3px solid rgba(0, 189, 255, .5); outline-offset: 2px; }
+
+.voet {
+  margin: 22px 0 0;
+  font-size: 12px;
+  color: var(--grijs);
+  text-align: center;
+}
+
+[hidden] { display: none !important; }
+
+@media (max-width: 480px) {
+  .kaart { padding: 28px 22px 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stap.bezig .bol { animation-duration: 2.4s; }
+  * { transition: none !important; }
+}

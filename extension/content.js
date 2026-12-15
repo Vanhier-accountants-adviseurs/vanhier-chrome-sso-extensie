@@ -138,6 +138,37 @@ if (location.hostname === "auth.reporting.nmbrs.com") {
     }
 }
 
+// Hyarchis (Kaap Hoorn)
+if (
+    location.hostname === "kaaphoor.hyarchis.com" &&
+    location.pathname.startsWith("/webfind/login")
+) {
+    function klikLoginHyarchis() {
+        const button = document.querySelector('[data-test-id="login-button"]');
+
+        if (button) {
+            console.log("Hyarchis: login-knop gevonden");
+            button.click();
+            return true;
+        }
+
+        return false;
+    }
+
+    if (!klikLoginHyarchis()) {
+        const observer = new MutationObserver(() => {
+            if (klikLoginHyarchis()) {
+                observer.disconnect();
+            }
+        });
+
+        observer.observe(document.documentElement, {
+            childList: true,
+            subtree: true
+        });
+    }
+}
+
 // MochaDocs
 if (location.hostname === "auth2.mochadocs.com") {
     (async function initMochaDocsLogin() {

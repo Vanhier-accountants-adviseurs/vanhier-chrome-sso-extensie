@@ -68,32 +68,49 @@ command -v zip >/dev/null || fout "zip ontbreekt."
 info "Alles aanwezig."
 
 stap "Aanmelden bij Azure"
-if ! az account show --only-show-errors >/dev/null 2>&1; then
-  az login --tenant "$TENANT_ID" --only-show-errors >/dev/null
+# Controleer of er echt geldige tokens zijn, voor Azure én Microsoft Graph.
+# Een oude sessie (bijv. na een wachtwoordwijziging) wordt vervangen door een nieuwe login.
+if ! az account get-access-token --tenant "$TENANT_ID" --only-show-errors >/dev/null 2>&1 ||
+   ! az account get-access-token --tenant "$TENANT_ID" --resource-type ms-graph --only-show-errors >/dev/null 2>&1; then
+  info "Geen geldige Azure-sessie, opnieuw aanmelden..."
+  az logout --only-show-errors >/dev/null 2>&1 || true
+  az login --tenant "$TENANT_ID" --only-show-errors >/dev/null || fout "Aanmelden mislukt."
+  az account get-access-token --tenant "$TENANT_ID" --resource-type ms-graph --only-show-errors >/dev/null 2>&1 ||
+    fout "Aanmelden bij Microsoft Graph mislukt."
 fi
 az account set --subscription "$SUBSCRIPTION_ID"
 info "Abonnement: $(az account show --query name -o tsv)"
+info "Aangemeld als: $(az account show --query user.name -o tsv)"
 
 # ---------- App-registraties ----------
 # Maakt of werkt een app-registratie bij en geeft de client ID terug (op stdout).
 registratie() {
+  # Draait in een subshell: bij elke fout expliciet stoppen met "|| return 1".
   local naam="$1" groep="$2"
-  local app_id obj_id scope_id sp_id groep_id body
+  local app_id obj_id scope_id sp_id groep_id body aantal
 
-  app_id="$(az ad app list --display-name "$naam" --query "[0].appId" -o tsv)"
+  aantal="$(az ad app list --display-name "$naam" --query "length([?displayName=='$naam'])" -o tsv)" || return 1
+  [[ "$aantal" =~ ^[0-9]+$ ]] || return 1
+  if (( aantal > 1 )); then
+    echo "Er zijn $aantal app-registraties met de naam '$naam'. Verwijder de dubbele en probeer opnieuw." >&2
+    return 1
+  fi
+
+  app_id="$(az ad app list --display-name "$naam" --query "[?displayName=='$naam'] | [0].appId" -o tsv)" || return 1
 
   if [[ -z "$app_id" ]]; then
     info "Aanmaken: $naam" >&2
-    app_id="$(az ad app create --display-name "$naam" --sign-in-audience AzureADMyOrg --query appId -o tsv)"
+    app_id="$(az ad app create --display-name "$naam" --sign-in-audience AzureADMyOrg --query appId -o tsv)" || return 1
   else
     info "Bestaat al: $naam ($app_id)" >&2
   fi
 
-  obj_id="$(az ad app show --id "$app_id" --query id -o tsv)"
+  [[ "$app_id" =~ ^[0-9a-f-]{36}$ ]] || return 1
+  obj_id="$(az ad app show --id "$app_id" --query id -o tsv)" || return 1
 
-  az ad app update --id "$app_id" --identifier-uris "api://$app_id" --only-show-errors >/dev/null
+  az ad app update --id "$app_id" --identifier-uris "api://$app_id" --only-show-errors >/dev/null || return 1
 
-  scope_id="$(az ad app show --id "$app_id" --query "api.oauth2PermissionScopes[?value=='access_as_user'].id | [0]" -o tsv)"
+  scope_id="$(az ad app show --id "$app_id" --query "api.oauth2PermissionScopes[?value=='access_as_user'].id | [0]" -o tsv)" || return 1
   if [[ -z "$scope_id" ]]; then
     scope_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"
   fi
@@ -120,7 +137,7 @@ registratie() {
 JSON
 )"
   az rest --method PATCH --uri "$GRAPH/applications/$obj_id" \
-    --headers "Content-Type=application/json" --body "$body" --only-show-errors >/dev/null
+    --headers "Content-Type=application/json" --body "$body" --only-show-errors >/dev/null || return 1
 
   # Rechten: de eigen API-scope plus openid/profile.
   body="$(cat <<JSON
@@ -136,18 +153,18 @@ JSON
 JSON
 )"
   az rest --method PATCH --uri "$GRAPH/applications/$obj_id" \
-    --headers "Content-Type=application/json" --body "$body" --only-show-errors >/dev/null
+    --headers "Content-Type=application/json" --body "$body" --only-show-errors >/dev/null || return 1
 
   # Bedrijfsapplicatie met "Toewijzing vereist": alleen toegewezen gebruikers krijgen een token.
-  sp_id="$(az ad sp list --filter "appId eq '$app_id'" --query "[0].id" -o tsv)"
+  sp_id="$(az ad sp list --filter "appId eq '$app_id'" --query "[0].id" -o tsv)" || return 1
   if [[ -z "$sp_id" ]]; then
-    sp_id="$(az ad sp create --id "$app_id" --query id -o tsv)"
+    sp_id="$(az ad sp create --id "$app_id" --query id -o tsv)" || return 1
     sleep 10
   fi
   az rest --method PATCH --uri "$GRAPH/servicePrincipals/$sp_id" \
     --headers "Content-Type=application/json" \
     --body '{"appRoleAssignmentRequired": true, "tags": ["WindowsAzureActiveDirectoryIntegratedApp", "HideApp"]}' \
-    --only-show-errors >/dev/null
+    --only-show-errors >/dev/null || return 1
 
   # Admin consent, zodat gebruikers geen toestemmingsscherm krijgen.
   local poging
@@ -155,7 +172,10 @@ JSON
     if az ad app permission admin-consent --id "$app_id" --only-show-errors >/dev/null 2>&1; then
       break
     fi
-    [[ $poging == 5 ]] && fout "Admin consent voor $naam mislukt. Geef het handmatig in Entra (API-machtigingen) of controleer je rechten."
+    if [[ $poging == 5 ]]; then
+      echo "Admin consent voor $naam mislukt. Geef het handmatig in Entra (API-machtigingen) of controleer je rechten." >&2
+      return 1
+    fi
     sleep 10
   done
 
@@ -177,8 +197,10 @@ JSON
 
 if [[ "$ALLEEN_CODE" == false ]]; then
   stap "App-registraties in Entra"
-  CLIENT_ID_VANHIER="$(registratie "$APP_VANHIER" "$GROEP_VANHIER")"
-  CLIENT_ID_KAAPHOORN="$(registratie "$APP_KAAPHOORN" "$GROEP_KAAPHOORN")"
+  CLIENT_ID_VANHIER="$(registratie "$APP_VANHIER" "$GROEP_VANHIER")" ||
+    fout "App-registratie '$APP_VANHIER' mislukt (zie de melding hierboven)."
+  CLIENT_ID_KAAPHOORN="$(registratie "$APP_KAAPHOORN" "$GROEP_KAAPHOORN")" ||
+    fout "App-registratie '$APP_KAAPHOORN' mislukt (zie de melding hierboven)."
   info "$APP_VANHIER:   $CLIENT_ID_VANHIER"
   info "$APP_KAAPHOORN: $CLIENT_ID_KAAPHOORN"
 

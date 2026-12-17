@@ -186,6 +186,67 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   }
 });
 
+// ---------- Persoonlijke gegevens ----------
+// De server antwoordt 409 als de gebruiker op "persoonlijk" staat en nog niets
+// heeft ingevuld. De startpagina toont dan een formulier.
+class TwinfieldInstellen extends Error {
+  constructor(username) {
+    super("Persoonlijke gegevens nog niet ingevuld");
+    this.username = username || "";
+  }
+}
+
+// Formulier tonen om de gegevens aan te passen (startpagina met ?wijzigen=1).
+async function wijzigTwinfieldGegevens(tabId, omgeving) {
+  twinfieldStartTijd = Date.now();
+  twinfieldStatus(tabId, { stap: "toegang" });
+
+  const status = await callTwinfieldFunction(omgeving, "status");
+  twinfieldStatus(tabId, {
+    instellen: true,
+    wijzigen: true,
+    modus: status.modus,
+    username: status.username || ""
+  });
+}
+
+async function slaTwinfieldGegevensOp(tabId, omgeving, invoer) {
+  const clientId = CONFIG.twinfieldOmgevingen[omgeving]?.clientId;
+  if (!clientId) throw new Error(`Onbekende Twinfield-omgeving: ${omgeving}`);
+
+  const token = await getAccessTokenCached(`api://${clientId}/access_as_user`, clientId);
+  const url = new URL(CONFIG.twinfieldFunctionUrl.replace(/GetTwinfieldLogin$/, "TwinfieldGegevens"));
+  url.searchParams.set("omgeving", omgeving);
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        username: invoer.username,
+        password: invoer.password,
+        sleutel: invoer.sleutel
+      })
+    });
+  } catch {
+    throw new Error("De inlogserver is niet bereikbaar.");
+  }
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    twinfieldStatus(tabId, { formulierFout: data.error || `Opslaan mislukt (${response.status}).` });
+    return;
+  }
+
+  twinfieldLog("gegevens opgeslagen");
+  await startTwinfieldLogin(tabId, omgeving);
+}
+
 // ---------- Function ----------
 async function callTwinfieldFunction(omgeving, onderdeel) {
   const clientId = CONFIG.twinfieldOmgevingen[omgeving]?.clientId;
@@ -217,6 +278,12 @@ async function callTwinfieldFunction(omgeving, onderdeel) {
   }
 
   const text = await response.text();
+
+  if (response.status === 409) {
+    let data = {};
+    try { data = JSON.parse(text); } catch {}
+    throw new TwinfieldInstellen(data.username);
+  }
 
   if (response.status === 401 || response.status === 403) {
     throw new Error("Je hebt geen toegang tot deze Twinfield-omgeving.");
@@ -259,6 +326,18 @@ function navigateAndWait(tabId, url, timeout) {
   });
 }
 
+async function twinfieldStartFout(tabId, error) {
+  await twinfieldWissen();
+
+  if (error instanceof TwinfieldInstellen) {
+    twinfieldStatus(tabId, { instellen: true, username: error.username });
+    return;
+  }
+
+  console.error("Twinfield Auto Login fout:", error);
+  twinfieldStatus(tabId, { fout: error.message });
+}
+
 // ---------- Berichten ----------
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
@@ -266,11 +345,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const tabId = sender.tab?.id;
       if (!tabId) return;
 
-      startTwinfieldLogin(tabId, message.omgeving).catch(async error => {
-        console.error("Twinfield Auto Login fout:", error);
-        await twinfieldWissen();
-        twinfieldStatus(tabId, { fout: error.message });
-      });
+      startTwinfieldLogin(tabId, message.omgeving).catch(error => twinfieldStartFout(tabId, error));
+      return;
+    }
+
+    case "twinfield-wijzigen": {
+      const tabId = sender.tab?.id;
+      if (!tabId) return;
+
+      wijzigTwinfieldGegevens(tabId, message.omgeving).catch(error => twinfieldStartFout(tabId, error));
+      return;
+    }
+
+    case "twinfield-gegevens-opslaan": {
+      const tabId = sender.tab?.id;
+      if (!tabId) return;
+
+      slaTwinfieldGegevensOp(tabId, message.omgeving, message.gegevens || {})
+        .catch(error => twinfieldStartFout(tabId, error));
       return;
     }
 

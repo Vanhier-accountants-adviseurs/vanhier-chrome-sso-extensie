@@ -26,8 +26,31 @@
       <p id="fout-tekst"></p>
       <div class="knoppen">
         <button class="primair" type="button" data-actie="opnieuw">Opnieuw proberen</button>
+        <button class="secundair" type="button" data-actie="wijzigen">Mijn gegevens wijzigen</button>
       </div>
     </div>
+
+    <form class="formulier" id="formulier" hidden novalidate>
+      <p class="uitleg" id="formulier-uitleg">Log de eerste keer in met je eigen Twinfield-account. Daarna gaat inloggen automatisch.</p>
+      <p class="opmerking" id="formulier-algemeen" hidden>Je logt nu in met het algemene account. Je eigen gegevens worden pas gebruikt als de beheerder je op persoonlijk zet.</p>
+
+      <label for="veld-username">Gebruikersnaam</label>
+      <input id="veld-username" name="username" type="email" autocomplete="off" spellcheck="false" placeholder="naam@vanhier.nl" required>
+
+      <label for="veld-password">Wachtwoord</label>
+      <input id="veld-password" name="password" type="password" autocomplete="off" required>
+
+      <label for="veld-sleutel">Authenticator-sleutel</label>
+      <input id="veld-sleutel" name="sleutel" type="text" autocomplete="off" spellcheck="false" placeholder="Bijv. JBSW Y3DP EHPK 3PXP" required>
+      <p class="hulp">De geheime sleutel die je krijgt bij het instellen van de authenticator in je Wolters Kluwer-account (kies daar <em>handmatig invoeren</em> in plaats van de QR-code). Een <code>otpauth://</code>-link plakken mag ook.</p>
+
+      <p class="formulier-fout" id="formulier-fout" role="alert" hidden></p>
+
+      <div class="knoppen">
+        <button class="primair" type="submit" id="formulier-knop">Opslaan en inloggen</button>
+      </div>
+      <p class="hulp klein">Je gegevens worden versleuteld opgeslagen en alleen gebruikt om je bij Twinfield in te loggen.</p>
+    </form>
 
     <div class="melding fout" id="geen-extensie" hidden>
       <p>De Chrome-extensie <strong>Vanhier Microsoft Login</strong> is niet gevonden. Gebruik Google Chrome op een werkplek van Vanhier, of neem contact op met ICT.</p>

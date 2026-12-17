@@ -115,6 +115,55 @@ h1 {
 
 .knoppen { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* ---------- Formulier ---------- */
+.formulier { margin-top: 18px; }
+.formulier label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+.formulier input {
+  width: 100%;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border: 1px solid #c9d6e8;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--inkt);
+}
+.formulier input:focus {
+  outline: none;
+  border-color: var(--blauw);
+  box-shadow: 0 0 0 3px rgba(0, 91, 224, .15);
+}
+.formulier input[aria-invalid="true"] { border-color: var(--rood); }
+.formulier .knoppen { margin-top: 18px; }
+.formulier .knoppen button { flex: 1; padding: 11px 14px; }
+.uitleg { margin: 0; font-size: 14px; line-height: 1.5; color: #1d3d6b; }
+.opmerking {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff6e8;
+  color: #6b3d00;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hulp { margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--grijs); }
+.hulp.klein { margin-top: 12px; text-align: center; }
+.hulp code { font-size: 11px; }
+.formulier-fout {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--rood-zacht);
+  color: #7d1d25;
+  font-size: 13px;
+}
+button:disabled { opacity: .6; cursor: default; }
+
 button {
   font: inherit;
   font-size: 14px;

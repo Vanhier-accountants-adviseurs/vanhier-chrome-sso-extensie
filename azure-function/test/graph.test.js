@@ -31,14 +31,14 @@ global.fetch = async (url, opties = {}) => {
     return json(200, { value: [{ principalType: "User", principalId: "u1" }, { principalType: "Group", principalId: "g1" }] });
   }
   if (pad === "/users/u1") return json(200, { id: "u1", displayName: "Anna", mail: "anna@vanhier.nl" });
-  if (pad === "/groups/g1/transitiveMembers") {
+  if (pad === "/groups/g1/members") {
     if (!u.searchParams.get("$skiptoken")) {
       return json(200, {
         value: [
           { "@odata.type": "#microsoft.graph.user", id: "u2", displayName: "Bob", userPrincipalName: "bob@vanhier.nl" },
           { "@odata.type": "#microsoft.graph.group", id: "g2", displayName: "Subgroep" }
         ],
-        "@odata.nextLink": "https://graph.microsoft.com/v1.0/groups/g1/transitiveMembers?$skiptoken=2"
+        "@odata.nextLink": "https://graph.microsoft.com/v1.0/groups/g1/members?$skiptoken=2"
       });
     }
     return json(200, { value: [{ "@odata.type": "#microsoft.graph.user", id: "u3", displayName: "Carla", mail: "carla@vanhier.nl" }] });
@@ -50,7 +50,7 @@ const { gebruikersMetToegang } = require("../src/lib/graph");
 
 test("oud token geweigerd -> nieuw token via andere resource, lijst compleet", async () => {
   const g = await gebruikersMetToegang("app-id");
-  assert.deepEqual([...g.keys()].sort(), ["u1", "u2", "u3"], "direct + groep (met paginering), geen subgroep");
+  assert.deepEqual([...g.keys()].sort(), ["u1", "u2", "u3"], "direct + directe groepsleden (met paginering), geen subgroep");
   assert.equal(g.get("u2").email, "bob@vanhier.nl");
   assert.deepEqual(tokenAanvragen, ["https://graph.microsoft.com", "https://graph.microsoft.com/"]);
 });

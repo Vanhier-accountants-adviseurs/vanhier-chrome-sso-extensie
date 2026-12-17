@@ -196,3 +196,43 @@ test("beheer: ongeldige gebruiker en Graph zonder rechten", async () => {
   assert.ok(r.jsonBody.waarschuwing);
   assert.ok(r.jsonBody.gebruikers.length >= 1, "opgeslagen gebruikers blijven zichtbaar");
 });
+
+// ---------- Algemene inlog ----------
+test("algemeen: zonder instelling in beheer gelden de app settings", async () => {
+  const r = await B("algemeen", undefined, "GET");
+  assert.equal(r.jsonBody.bron, "appsettings");
+  assert.equal(r.jsonBody.username, "algemeen@vanhier.nl");
+  assert.ok(!("password" in r.jsonBody));
+});
+
+test("algemeen: alleen wachtwoord wijzigen, rest uit app settings overgenomen", async () => {
+  assert.equal((await B("algemeen", { password: "Nieuw-algemeen" })).status, 200);
+  const r = await B("algemeen", undefined, "GET");
+  assert.equal(r.jsonBody.bron, "beheer");
+  assert.equal(r.jsonBody.username, "algemeen@vanhier.nl");
+  assert.ok(!JSON.stringify(tabel.get("_algemeen/algemeen")).includes("Nieuw-algemeen"), "versleuteld");
+
+  // Bob staat op algemeen (zie eerdere test) en krijgt het nieuwe wachtwoord
+  const bobToken = maakToken({ oid: BOB, preferred_username: "bob@vanhier.nl" });
+  const l = await login(verzoek({ token: bobToken, query: { omgeving: "vanhier" } }), ctx);
+  assert.deepEqual(l.jsonBody, { username: "algemeen@vanhier.nl", password: "Nieuw-algemeen" });
+
+  const o = await login(verzoek({ token: bobToken, query: { omgeving: "vanhier", onderdeel: "otp" } }), ctx);
+  const s = process.env.TWINFIELD_TOTP_SECRET;
+  assert.ok([totp(s, Date.now()), totp(s, Date.now() - 30_000), totp(s, Date.now() + 30_000)].includes(o.jsonBody.totpCode),
+    "sleutel uit app settings overgenomen");
+});
+
+test("algemeen: nieuwe sleutel en tonen (gelogd); niet zichtbaar in gebruikerslijst", async () => {
+  assert.equal((await B("algemeen", { sleutel: "jbsw y3dp ehpk 3pxp" })).status, 200);
+  const t = await B("algemeen-tonen", {});
+  assert.deepEqual(t.jsonBody, { password: "Nieuw-algemeen", sleutel: "JBSWY3DPEHPK3PXP" });
+  assert.equal(logregels[0].actie, "getoond");
+  assert.equal(logregels[0].details, "algemene inlog");
+  assert.equal(logregels[1].actie, "algemeen");
+
+  const lijst = await B("gebruikers", undefined, "GET", { omgeving: "vanhier" });
+  assert.ok(!lijst.jsonBody.gebruikers.some(g => g.oid === "algemeen"));
+  assert.equal((await B("algemeen", {})).status, 400, "niets ingevuld");
+  assert.equal((await B("algemeen", { sleutel: "ABC" })).status, 400, "ongeldige sleutel");
+});

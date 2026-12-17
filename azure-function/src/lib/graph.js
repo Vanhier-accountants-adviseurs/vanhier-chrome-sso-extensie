@@ -70,8 +70,10 @@ async function graphAlles(pad) {
   return uit;
 }
 
-// Alle gebruikers die (direct of via een groep) zijn toegewezen aan de
-// bedrijfsapplicatie met deze client ID. Map: oid -> { naam, email }.
+// Alle gebruikers die zijn toegewezen aan de bedrijfsapplicatie met deze client ID:
+// direct, of als DIRECT lid van een toegewezen groep. Leden van subgroepen tellen
+// niet mee, want Entra geeft die ook geen toegang (geneste groepen worden bij
+// toewijzing aan applicaties niet ondersteund). Map: oid -> { naam, email }.
 async function gebruikersMetToegang(clientId) {
   const sps = await graphAlles(`/servicePrincipals?$filter=appId eq '${clientId}'&$select=id`);
   if (!sps.length) throw new Error(`Bedrijfsapplicatie met client ID ${clientId} niet gevonden.`);
@@ -88,7 +90,7 @@ async function gebruikersMetToegang(clientId) {
       voegToe(await graphGet(`${GRAPH}/users/${t.principalId}?$select=id,displayName,mail,userPrincipalName`));
     } else if (t.principalType === "Group") {
       const leden = await graphAlles(
-        `/groups/${t.principalId}/transitiveMembers?$select=id,displayName,mail,userPrincipalName`
+        `/groups/${t.principalId}/members?$select=id,displayName,mail,userPrincipalName`
       );
       leden.filter(l => l["@odata.type"] === "#microsoft.graph.user").forEach(voegToe);
     }

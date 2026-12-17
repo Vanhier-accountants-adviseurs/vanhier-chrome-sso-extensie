@@ -39,7 +39,8 @@ async function lijst(omgeving) {
       });
     }
   } catch (error) {
-    waarschuwing = "De lijst met toegewezen gebruikers kon niet worden opgehaald. Je ziet alleen gebruikers die al eens hebben ingelogd of zijn ingesteld.";
+    waarschuwing = "De lijst met toegewezen gebruikers kon niet worden opgehaald. Je ziet alleen gebruikers die al eens hebben ingelogd of zijn ingesteld. " +
+      `Melding: ${error.message}`;
     console.warn("Graph:", error.message);
   }
 

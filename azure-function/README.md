@@ -21,7 +21,12 @@ Per gebruiker en per omgeving (Vanhier BV, Kaap Hoorn):
 - **Persoonlijk** (standaard): de gebruiker vult bij de eerste keer zelf gebruikersnaam,
   wachtwoord en authenticator-sleutel in op de startpagina. Wijzigen kan via
   `…/start-twinfield-vanhier/?wijzigen=1`, of door een beheerder.
-- **Algemeen**: het gedeelde account uit de app settings.
+- **Algemeen**: het gedeelde account, voor beide omgevingen. In te stellen in het
+  beheerscherm (blok "Algemene inlog"); zolang dat niet is gedaan, gelden de app settings
+  `TWINFIELD_USERNAME`, `TWINFIELD_PASSWORD` en `TWINFIELD_TOTP_SECRET`.
+
+Groepen: alleen **directe** leden van een toegewezen groep hebben toegang. Entra ondersteunt
+geen geneste groepen bij toewijzing aan applicaties; wijs subgroepen daarom apart toe.
 
 ## Beveiliging
 

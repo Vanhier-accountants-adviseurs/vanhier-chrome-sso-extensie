@@ -8,7 +8,8 @@
 // Per gebruiker en omgeving staat een modus:
 //   persoonlijk (standaard): eigen gegevens. Nog niet ingevuld -> 409, en de
 //                            startpagina vraagt de gebruiker om ze in te vullen.
-//   algemeen:                het gedeelde account uit de app settings.
+//   algemeen:                het gedeelde account (in te stellen in het beheerscherm;
+//                            anders de app settings).
 
 const { app } = require("@azure/functions");
 const { verseCode } = require("../lib/totp");
@@ -52,13 +53,11 @@ async function handler(request, context) {
   }
 
   if (rec.modus === "algemeen") {
+    const algemeen = await opslag.haalAlgemeen();
     if (onderdeel === "otp") {
-      return antwoord(200, { totpCode: await verseCode(process.env.TWINFIELD_TOTP_SECRET) });
+      return antwoord(200, { totpCode: await verseCode(algemeen.sleutel()) });
     }
-    return antwoord(200, {
-      username: process.env.TWINFIELD_USERNAME,
-      password: process.env.TWINFIELD_PASSWORD
-    });
+    return antwoord(200, { username: algemeen.username, password: algemeen.password() });
   }
 
   if (!rec.ingesteld) {

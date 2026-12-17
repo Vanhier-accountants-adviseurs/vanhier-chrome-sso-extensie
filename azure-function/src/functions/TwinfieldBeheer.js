@@ -9,6 +9,9 @@
 // POST /api/beheer/tonen     { omgeving, oid }  -> wachtwoord en sleutel (gelogd)
 // POST /api/beheer/wissen    { omgeving, oid }
 // GET  /api/beheer/logboek
+// GET  /api/beheer/algemeen                  de algemene inlog (zonder wachtwoord/sleutel)
+// POST /api/beheer/algemeen   { username, password, sleutel }   lege velden blijven
+// POST /api/beheer/algemeen-tonen            -> wachtwoord en sleutel (gelogd)
 
 const { app } = require("@azure/functions");
 const { OMGEVINGEN, antwoord, claimsVoor, wieIs, controleerGegevens } = require("../lib/omgevingen");
@@ -39,7 +42,8 @@ async function lijst(omgeving) {
       });
     }
   } catch (error) {
-    waarschuwing = "De lijst met toegewezen gebruikers kon niet worden opgehaald. Je ziet alleen gebruikers die al eens hebben ingelogd of zijn ingesteld.";
+    waarschuwing = "De lijst met toegewezen gebruikers kon niet worden opgehaald. Je ziet alleen gebruikers die al eens hebben ingelogd of zijn ingesteld. " +
+      `Melding: ${error.message}`;
     console.warn("Graph:", error.message);
   }
 
@@ -60,6 +64,15 @@ async function handler(request, context) {
     return antwoord(200, { regels: await opslag.logboek(200) });
   }
 
+  if (request.method === "GET" && actie === "algemeen") {
+    const a = await opslag.haalAlgemeen();
+    return antwoord(200, {
+      bron: a.bron, username: a.username,
+      heeftWachtwoord: a.heeftWachtwoord, heeftSleutel: a.heeftSleutel,
+      bijgewerktOp: a.bijgewerktOp, bijgewerktDoor: a.bijgewerktDoor
+    });
+  }
+
   if (request.method === "GET" && actie === "gebruikers") {
     const omgeving = request.query.get("omgeving");
     if (!OMGEVINGEN[omgeving]) return antwoord(400, { error: "Onbekende omgeving" });
@@ -73,6 +86,23 @@ async function handler(request, context) {
     body = await request.json();
   } catch {
     return antwoord(400, { error: "Ongeldige invoer" });
+  }
+
+  if (actie === "algemeen") {
+    const { fout, gegevens } = controleerGegevens(body || {}, false);
+    if (fout) return antwoord(400, { error: fout });
+    if (!gegevens.username && !gegevens.password && !gegevens.sleutel) {
+      return antwoord(400, { error: "Er is niets ingevuld." });
+    }
+    await opslag.zetAlgemeen(gegevens, door);
+    return antwoord(200, { ok: true });
+  }
+
+  if (actie === "algemeen-tonen") {
+    const a = await opslag.haalAlgemeen();
+    await opslag.log({ actie: "getoond", omgeving: "alle", oid: "", door, details: "algemene inlog" });
+    context.log(`Twinfield beheer: ${door} toonde de algemene inlog`);
+    return antwoord(200, { password: a.password(), sleutel: a.sleutel() });
   }
 
   const { omgeving, oid } = body || {};

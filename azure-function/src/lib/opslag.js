@@ -3,6 +3,9 @@
 // Tabel TwinfieldGebruikers: PartitionKey = omgeving, RowKey = Entra object-ID (oid).
 //   naam, email, modus ("persoonlijk" | "algemeen"), username,
 //   passwordEnc, sleutelEnc (versleuteld), bijgewerktOp, bijgewerktDoor, laatstGezien
+//   De algemene inlog (voor alle omgevingen) staat in dezelfde tabel onder
+//   PartitionKey "_algemeen", RowKey "algemeen". Zolang die er niet is, gelden de
+//   app settings TWINFIELD_USERNAME / _PASSWORD / _TOTP_SECRET.
 // Tabel TwinfieldLogboek: wie wat wanneer heeft ingesteld, getoond of gewist.
 //
 // Voor tests kan een andere opslag worden ingesteld met zetOpslag().
@@ -158,6 +161,60 @@ async function logboek(aantal = 200) {
   }));
 }
 
+// ---------- Algemene inlog ----------
+const ALGEMEEN = ["_algemeen", "algemeen"];
+
+async function haalAlgemeen() {
+  const e = await backend().lees(...ALGEMEEN);
+
+  if (e && e.username && e.passwordEnc && e.sleutelEnc) {
+    return {
+      bron: "beheer",
+      username: e.username,
+      heeftWachtwoord: true,
+      heeftSleutel: true,
+      bijgewerktOp: e.bijgewerktOp || null,
+      bijgewerktDoor: e.bijgewerktDoor || null,
+      password: () => ontsleutel(e.passwordEnc),
+      sleutel: () => ontsleutel(e.sleutelEnc)
+    };
+  }
+
+  const env = process.env;
+  return {
+    bron: "appsettings",
+    username: env.TWINFIELD_USERNAME || "",
+    heeftWachtwoord: !!env.TWINFIELD_PASSWORD,
+    heeftSleutel: !!env.TWINFIELD_TOTP_SECRET,
+    bijgewerktOp: null,
+    bijgewerktDoor: null,
+    password: () => env.TWINFIELD_PASSWORD || "",
+    sleutel: () => env.TWINFIELD_TOTP_SECRET || ""
+  };
+}
+
+// Lege velden laten de bestaande waarde staan. De eerste keer wordt aangevuld
+// met de waarden uit de app settings, zodat de algemene inlog compleet blijft.
+async function zetAlgemeen({ username, password, sleutel }, door) {
+  const huidig = await haalAlgemeen();
+  const gewijzigd = [];
+
+  const velden = {
+    username: username || huidig.username,
+    passwordEnc: versleutel(password || huidig.password()),
+    sleutelEnc: versleutel(sleutel || huidig.sleutel()),
+    bijgewerktOp: new Date().toISOString(),
+    bijgewerktDoor: door
+  };
+
+  if (username) gewijzigd.push("gebruikersnaam");
+  if (password) gewijzigd.push("wachtwoord");
+  if (sleutel) gewijzigd.push("sleutel");
+
+  await backend().schrijf(...ALGEMEEN, velden);
+  await log({ actie: "algemeen", omgeving: "alle", oid: "", door, details: gewijzigd.join(", ") });
+}
+
 function schoonInfo({ naam, email }) {
   const uit = {};
   if (naam) uit.naam = String(naam).slice(0, 200);
@@ -168,5 +225,5 @@ function schoonInfo({ naam, email }) {
 module.exports = {
   STANDAARD_MODUS,
   zetOpslag, haalGebruiker, lijstGebruikers, zetGezien, zetModus,
-  zetGegevens, wisGegevens, log, logboek
+  zetGegevens, wisGegevens, log, logboek, haalAlgemeen, zetAlgemeen
 };

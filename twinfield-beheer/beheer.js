@@ -241,7 +241,10 @@
     }
   }
 
-  const ACTIES = { modus: "Inlog gewijzigd", gegevens: "Gegevens ingesteld", getoond: "Gegevens getoond", gewist: "Gegevens gewist" };
+  const ACTIES = {
+    modus: "Inlog gewijzigd", gegevens: "Gegevens ingesteld", getoond: "Gegevens getoond",
+    gewist: "Gegevens gewist", algemeen: "Algemene inlog ingesteld"
+  };
 
   let logregels = [];
 
@@ -252,8 +255,8 @@
       .map(r => el("tr", {},
         el("td", { class: "email", text: datum(r.tijd) }),
         el("td", { text: ACTIES[r.actie] || r.actie }),
-        el("td", { text: OMGEVINGEN[r.omgeving] || r.omgeving || "" }),
-        el("td", { text: namen.get(r.oid) || r.oid || "" }),
+        el("td", { text: r.omgeving === "alle" ? "Alle omgevingen" : OMGEVINGEN[r.omgeving] || r.omgeving || "" }),
+        el("td", { text: r.oid ? namen.get(r.oid) || r.oid : "Algemene inlog" }),
         el("td", { class: "email", text: r.door || "" }),
         el("td", { class: "email", text: r.details || "" })));
     $("logboek").replaceChildren(...rijen);
@@ -276,12 +279,71 @@
     }
   }
 
+  // ---------- Algemene inlog ----------
+  let algemeen = null;
+
+  function tekenAlgemeen() {
+    const a = algemeen;
+    $("algemeen-username").replaceChildren(a.username ? el("span", { class: "mono", text: a.username }) : el("span", { class: "gedempt", text: "Niet ingevuld" }));
+    $("algemeen-password").replaceChildren(verborgen(a.heeftWachtwoord));
+    $("algemeen-sleutel").replaceChildren(verborgen(a.heeftSleutel));
+    $("algemeen-bijgewerkt").textContent = a.bron === "beheer"
+      ? `${datum(a.bijgewerktOp)} door ${a.bijgewerktDoor}`
+      : "Uit de Azure-instellingen (nog niet hier ingesteld)";
+    $("algemeen-tonen").textContent = "Tonen";
+    delete $("algemeen-tonen").dataset.zichtbaar;
+    $("algemeen-tonen").disabled = !(a.heeftWachtwoord || a.heeftSleutel);
+  }
+
+  async function laadAlgemeen() {
+    try {
+      algemeen = await api("algemeen");
+      tekenAlgemeen();
+    } catch (error) {
+      if (error.message !== "geen toegang") toast(error.message, true);
+    }
+  }
+
+  $("algemeen-tonen").addEventListener("click", async () => {
+    const knop = $("algemeen-tonen");
+    if (knop.dataset.zichtbaar) return tekenAlgemeen();
+
+    knop.disabled = true;
+    try {
+      const { password, sleutel } = await api("algemeen-tonen", { method: "POST", body: {} });
+      $("algemeen-password").replaceChildren(el("span", { class: "mono", text: password }));
+      $("algemeen-sleutel").replaceChildren(el("span", { class: "mono", text: sleutel }));
+      knop.textContent = "Verbergen";
+      knop.dataset.zichtbaar = "1";
+      setTimeout(() => { if (knop.dataset.zichtbaar) tekenAlgemeen(); }, 30000);
+    } catch (error) {
+      if (error.message !== "geen toegang") toast(error.message, true);
+    } finally {
+      knop.disabled = false;
+    }
+  });
+
+  $("algemeen-bewerken").addEventListener("click", () => {
+    bewerkt = { algemeen: true, username: algemeen.username };
+    $("bewerk-titel").textContent = "Algemene inlog bewerken";
+    $("bewerk-sub").textContent = "Geldt voor iedereen op Algemeen, in Vanhier BV en Kaap Hoorn";
+    $("bewerk-username").value = algemeen.username || "";
+    $("bewerk-password").value = "";
+    $("bewerk-sleutel").value = "";
+    $("bewerk-password").placeholder = "Leeg laten om niet te wijzigen";
+    $("bewerk-sleutel").placeholder = "Leeg laten om niet te wijzigen";
+    $("bewerk-fout").hidden = true;
+    $("bewerk-dialoog").showModal();
+    $("bewerk-username").focus();
+  });
+
   function kiesTab(nieuw) {
     tab = nieuw;
     document.querySelectorAll("[data-tab]").forEach(b =>
       b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     const logboek = tab === "logboek";
     $("gebruikers-kaart").hidden = logboek;
+    $("algemeen-kaart").hidden = logboek || !algemeen;
     $("logboek-kaart").hidden = !logboek;
     $("waarschuwing").hidden = true;
     $("zoek").placeholder = logboek ? "Zoek op gebruiker of beheerder" : "Zoek op naam of e-mail";
@@ -367,6 +429,13 @@
 
     $("bewerk-opslaan").disabled = true;
     try {
+      if (g.algemeen) {
+        await api("algemeen", { method: "POST", body: invoer });
+        $("bewerk-dialoog").close();
+        toast("Algemene inlog opgeslagen.");
+        await laadAlgemeen();
+        return;
+      }
       await api("gegevens", { method: "POST", body: { ...basis(g), ...invoer } });
       $("bewerk-dialoog").close();
       toast("Gegevens opgeslagen.");
@@ -423,5 +492,7 @@
     $("ingelogd-als").hidden = false;
     $("afmelden").hidden = false;
     kiesTab("vanhier");
+    await laadAlgemeen();
+    $("algemeen-kaart").hidden = tab === "logboek";
   })();
 })();

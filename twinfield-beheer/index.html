@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Twinfield-beheer – Vanhier</title>
+  <link rel="icon" href="/vanhier-chrome-sso-extensie/assets/vanhier-icoon.png">
+  <link rel="stylesheet" href="/vanhier-chrome-sso-extensie/twinfield-beheer/beheer.css">
+</head>
+<body>
+  <header class="kop">
+    <div class="kop-binnen">
+      <img class="logo" src="/vanhier-chrome-sso-extensie/assets/vanhier-logo.png" alt="Vanhier, powered by piagroup">
+      <span class="kop-titel">Twinfield-beheer</span>
+      <span class="kop-ruimte"></span>
+      <span class="kop-gebruiker" id="ingelogd-als" hidden></span>
+      <button class="link" type="button" id="afmelden" hidden>Afmelden</button>
+    </div>
+  </header>
+
+  <main class="inhoud">
+    <!-- Niet ingelogd -->
+    <section class="kaart midden" id="aanmelden" hidden>
+      <h1>Twinfield-beheer</h1>
+      <p>Meld je aan met je Vanhier-account. Alleen beheerders hebben toegang.</p>
+      <p class="fout-tekst" id="aanmeld-fout" hidden></p>
+      <button class="primair" type="button" id="aanmeld-knop">Aanmelden met Microsoft</button>
+    </section>
+
+    <!-- Ingelogd -->
+    <section id="beheer" hidden>
+      <div class="balk">
+        <nav class="tabs" role="tablist" aria-label="Omgeving">
+          <button role="tab" type="button" data-tab="vanhier" aria-selected="true">Vanhier BV</button>
+          <button role="tab" type="button" data-tab="kaaphoorn" aria-selected="false">Kaap Hoorn</button>
+          <button role="tab" type="button" data-tab="logboek" aria-selected="false">Logboek</button>
+        </nav>
+        <input class="zoek" id="zoek" type="search" placeholder="Zoek op naam of e-mail" aria-label="Zoeken">
+      </div>
+
+      <p class="waarschuwing" id="waarschuwing" hidden></p>
+
+      <div class="kaart tabel-kaart" id="gebruikers-kaart">
+        <div class="samenvatting" id="samenvatting"></div>
+        <div class="tabel-scroll">
+          <table class="tabel">
+            <thead>
+              <tr>
+                <th>Gebruiker</th>
+                <th>Inlog</th>
+                <th>Twinfield-gebruikersnaam</th>
+                <th>Wachtwoord</th>
+                <th>Sleutel</th>
+                <th>Laatst gezien</th>
+                <th class="rechts">Acties</th>
+              </tr>
+            </thead>
+            <tbody id="gebruikers"></tbody>
+          </table>
+        </div>
+        <p class="leeg" id="leeg" hidden>Geen gebruikers gevonden.</p>
+      </div>
+
+      <div class="kaart tabel-kaart" id="logboek-kaart" hidden>
+        <div class="tabel-scroll">
+          <table class="tabel">
+            <thead>
+              <tr><th>Tijd</th><th>Actie</th><th>Omgeving</th><th>Gebruiker</th><th>Door</th><th>Details</th></tr>
+            </thead>
+            <tbody id="logboek"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <p class="laden" id="laden" hidden><span class="spinner"></span> Laden…</p>
+  </main>
+
+  <!-- Gegevens bewerken -->
+  <dialog id="bewerk-dialoog">
+    <form method="dialog" id="bewerk-formulier" novalidate>
+      <h2 id="bewerk-titel">Gegevens bewerken</h2>
+      <p class="sub" id="bewerk-sub"></p>
+      <label for="bewerk-username">Twinfield-gebruikersnaam</label>
+      <input id="bewerk-username" type="text" autocomplete="off" spellcheck="false">
+      <label for="bewerk-password">Wachtwoord</label>
+      <input id="bewerk-password" type="password" autocomplete="new-password" placeholder="Leeg laten om niet te wijzigen">
+      <label for="bewerk-sleutel">Authenticator-sleutel</label>
+      <input id="bewerk-sleutel" type="text" autocomplete="off" spellcheck="false" placeholder="Leeg laten om niet te wijzigen">
+      <p class="fout-tekst" id="bewerk-fout" hidden></p>
+      <div class="knoppen">
+        <button class="secundair" type="button" value="annuleren" data-sluit>Annuleren</button>
+        <button class="primair" type="submit" id="bewerk-opslaan">Opslaan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Bevestigen -->
+  <dialog id="bevestig-dialoog">
+    <form method="dialog">
+      <h2 id="bevestig-titel"></h2>
+      <p id="bevestig-tekst"></p>
+      <div class="knoppen">
+        <button class="secundair" type="button" data-sluit>Annuleren</button>
+        <button class="gevaar" type="submit" value="ja" id="bevestig-ja">Wissen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/vanhier-chrome-sso-extensie/twinfield-beheer/config.js"></script>
+  <script src="/vanhier-chrome-sso-extensie/twinfield-beheer/beheer.js"></script>
+</body>
+</html>

@@ -4,11 +4,14 @@
   "description": "Vanhier SSO: Twinfield-gegevens voor de Chrome-extensie",
   "private": true,
   "main": "src/functions/*.js",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test"
   },
   "dependencies": {
+    "@azure/data-tables": "^13.3.2",
     "@azure/functions": "^4.6.0"
   }
 }

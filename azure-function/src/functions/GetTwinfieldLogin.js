@@ -1,48 +1,33 @@
 // GET /api/GetTwinfieldLogin?omgeving=vanhier|kaaphoorn&onderdeel=login|otp
-// Authorization: Bearer <access token van de app-registratie van die omgeving>
+// Authorization: Bearer <token van de app-registratie van die omgeving>
 //
-// Elke omgeving heeft een eigen app-registratie in Entra ("Twinfield - Vanhier",
-// "Twinfield - Kaap Hoorn"), met "Toewijzing vereist" aan. Entra geeft alleen een
-// token aan toegewezen gebruikers, en de aanmelding staat per omgeving in het
-// aanmeldlogboek. Deze functie accepteert per omgeving alleen het token van
-// die registratie.
+// Elke omgeving heeft een eigen app-registratie ("Twinfield - Vanhier",
+// "Twinfield - Kaap Hoorn") met "Toewijzing vereist", zodat het aanmeldlogboek
+// in Entra per omgeving laat zien wie er inlogt.
+//
+// Per gebruiker en omgeving staat een modus:
+//   persoonlijk (standaard): eigen gegevens. Nog niet ingevuld -> 409, en de
+//                            startpagina vraagt de gebruiker om ze in te vullen.
+//   algemeen:                het gedeelde account uit de app settings.
 
 const { app } = require("@azure/functions");
-const { controleerToken } = require("../lib/token");
 const { verseCode } = require("../lib/totp");
-
-const SCOPE = "access_as_user";
-
-const OMGEVINGEN = {
-  vanhier: () => process.env.TWINFIELD_VANHIER_CLIENT_ID,
-  kaaphoorn: () => process.env.TWINFIELD_KAAPHOORN_CLIENT_ID
-};
-
-const HEADERS = { "Cache-Control": "no-store" };
-
-function antwoord(status, body) {
-  return { status, headers: HEADERS, jsonBody: body };
-}
+const { OMGEVINGEN, antwoord, claimsVoor } = require("../lib/omgevingen");
+const opslag = require("../lib/opslag");
 
 async function handler(request, context) {
   const omgeving = request.query.get("omgeving");
-  const clientIdFn = OMGEVINGEN[omgeving];
+  const instellingen = OMGEVINGEN[omgeving];
 
-  if (!clientIdFn) {
+  if (!instellingen) {
     return antwoord(400, { error: "Onbekende omgeving" });
   }
 
-  const match = (request.headers.get("authorization") || "").match(/^Bearer\s+(\S+)$/i);
-
-  if (!match) {
+  if (!request.headers.get("authorization")) {
     return antwoord(401, { error: "Niet aangemeld" });
   }
 
-  const claims = await controleerToken(match[1], {
-    tenantId: process.env.TENANT_ID,
-    audience: clientIdFn(),
-    scope: SCOPE
-  });
+  const claims = await claimsVoor(request, instellingen.clientId());
 
   if (!claims) {
     context.warn(`Twinfield ${omgeving}: ongeldig token of verkeerde omgeving`);
@@ -50,18 +35,45 @@ async function handler(request, context) {
   }
 
   const gebruiker = claims.preferred_username || claims.oid;
-  const onderdeel = request.query.get("onderdeel") === "otp" ? "otp" : "login";
+  const onderdeel = ["otp", "status"].includes(request.query.get("onderdeel"))
+    ? request.query.get("onderdeel")
+    : "login";
 
-  context.log(`Twinfield ${omgeving}/${onderdeel} voor ${gebruiker}`);
-
-  if (onderdeel === "otp") {
-    return antwoord(200, { totpCode: await verseCode(process.env.TWINFIELD_TOTP_SECRET) });
+  if (onderdeel === "login") {
+    await opslag.zetGezien(omgeving, claims.oid, claims.name, claims.preferred_username);
   }
 
-  return antwoord(200, {
-    username: process.env.TWINFIELD_USERNAME,
-    password: process.env.TWINFIELD_PASSWORD
-  });
+  const rec = await opslag.haalGebruiker(omgeving, claims.oid);
+
+  context.log(`Twinfield ${omgeving}/${onderdeel} voor ${gebruiker} (${rec.modus})`);
+
+  if (onderdeel === "status") {
+    return antwoord(200, { modus: rec.modus, ingesteld: rec.ingesteld, username: rec.username });
+  }
+
+  if (rec.modus === "algemeen") {
+    if (onderdeel === "otp") {
+      return antwoord(200, { totpCode: await verseCode(process.env.TWINFIELD_TOTP_SECRET) });
+    }
+    return antwoord(200, {
+      username: process.env.TWINFIELD_USERNAME,
+      password: process.env.TWINFIELD_PASSWORD
+    });
+  }
+
+  if (!rec.ingesteld) {
+    return antwoord(409, {
+      error: "Je persoonlijke Twinfield-gegevens zijn nog niet ingevuld.",
+      instellen: true,
+      username: rec.username
+    });
+  }
+
+  if (onderdeel === "otp") {
+    return antwoord(200, { totpCode: await verseCode(rec.sleutel()) });
+  }
+
+  return antwoord(200, { username: rec.username, password: rec.password() });
 }
 
 app.http("GetTwinfieldLogin", {

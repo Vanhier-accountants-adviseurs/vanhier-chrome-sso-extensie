@@ -13,6 +13,8 @@
 # Nodig: Azure CLI (brew install azure-cli), Node.js 20+ (brew install node), zip.
 # Rechten: Contributor op rg-vanhier-tools, en in Entra: app-registraties
 # aanmaken en admin consent geven (bijv. Cloud Application Administrator).
+# Voor de Graph-rechten van de managed identity (gebruikerslijst in het
+# beheerscherm) is Privileged Role Administrator of Global Administrator nodig.
 #
 # Het script is veilig om opnieuw te draaien: bestaande onderdelen worden
 # hergebruikt en bijgewerkt.
@@ -35,10 +37,21 @@ REDIRECT_URI="https://${EXTENSION_ID}.chromiumapp.org/entra"
 
 APP_VANHIER="Twinfield - Vanhier"
 APP_KAAPHOORN="Twinfield - Kaap Hoorn"
+APP_BEHEER="Twinfield - Beheer"
+
+PAGES_ORIGIN="https://vanhier-accountants-adviseurs.github.io"
+REDIRECT_BEHEER="$PAGES_ORIGIN/vanhier-chrome-sso-extensie/twinfield-beheer/"
 
 # Optioneel: Entra-groepen die toegang krijgen (weergavenaam). Leeg = later zelf toewijzen.
 GROEP_VANHIER="${GROEP_VANHIER:-}"
 GROEP_KAAPHOORN="${GROEP_KAAPHOORN:-}"
+# Beheerders van het Twinfield-beheerscherm.
+GROEP_BEHEER="${GROEP_BEHEER:-}"
+
+# Graph-rechten (application) voor de managed identity van de Function:
+# toegewezen gebruikers en groepsleden opvragen voor het beheerscherm.
+GRAPH_ROLLEN="9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30 98830695-27a2-44f7-8c18-0c3ebc9698f6 df021288-bdef-4463-88db-98f22de89214"
+# Application.Read.All, GroupMember.Read.All, User.Read.All
 
 GRAPH="https://graph.microsoft.com/v1.0"
 GRAPH_APP_ID="00000003-0000-0000-c000-000000000000"
@@ -92,7 +105,7 @@ info "Aangemeld als: $(az account show --query user.name -o tsv)"
 # Maakt of werkt een app-registratie bij en geeft de client ID terug (op stdout).
 registratie() {
   # Draait in een subshell: bij elke fout expliciet stoppen met "|| return 1".
-  local naam="$1" groep="$2"
+  local naam="$1" groep="$2" redirect="$3"
   local app_id obj_id scope_id sp_id groep_id body aantal
 
   aantal="$(az ad app list --display-name "$naam" --query "length([?displayName=='$naam'])" -o tsv)" || return 1
@@ -137,7 +150,7 @@ registratie() {
       "userConsentDescription": "Inloggen bij $naam via de Vanhier Chrome-extensie."
     }]
   },
-  "spa": { "redirectUris": ["$REDIRECT_URI"] },
+  "spa": { "redirectUris": ["$redirect"] },
   "notes": "Beheerd door azure-function/deploy.sh in vanhier-chrome-sso-extensie."
 }
 JSON
@@ -203,12 +216,15 @@ JSON
 
 if [[ "$ALLEEN_CODE" == false ]]; then
   stap "App-registraties in Entra"
-  CLIENT_ID_VANHIER="$(registratie "$APP_VANHIER" "$GROEP_VANHIER")" ||
+  CLIENT_ID_VANHIER="$(registratie "$APP_VANHIER" "$GROEP_VANHIER" "$REDIRECT_URI")" ||
     fout "App-registratie '$APP_VANHIER' mislukt (zie de melding hierboven)."
-  CLIENT_ID_KAAPHOORN="$(registratie "$APP_KAAPHOORN" "$GROEP_KAAPHOORN")" ||
+  CLIENT_ID_KAAPHOORN="$(registratie "$APP_KAAPHOORN" "$GROEP_KAAPHOORN" "$REDIRECT_URI")" ||
     fout "App-registratie '$APP_KAAPHOORN' mislukt (zie de melding hierboven)."
+  CLIENT_ID_BEHEER="$(registratie "$APP_BEHEER" "$GROEP_BEHEER" "$REDIRECT_BEHEER")" ||
+    fout "App-registratie '$APP_BEHEER' mislukt (zie de melding hierboven)."
   info "$APP_VANHIER:   $CLIENT_ID_VANHIER"
   info "$APP_KAAPHOORN: $CLIENT_ID_KAAPHOORN"
+  info "$APP_BEHEER:    $CLIENT_ID_BEHEER"
 
   # ---------- Storage + Function App ----------
   stap "Storage account $STORAGE_ACCOUNT"
@@ -236,6 +252,35 @@ if [[ "$ALLEEN_CODE" == false ]]; then
 
   az functionapp cors add -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
     --allowed-origins "chrome-extension://$EXTENSION_ID" --only-show-errors >/dev/null 2>&1 || true
+  # Beheerscherm op GitHub Pages
+  az functionapp cors add -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --allowed-origins "$PAGES_ORIGIN" --only-show-errors >/dev/null 2>&1 || true
+
+  # ---------- Managed identity + Graph ----------
+  stap "Managed identity en Graph-rechten (voor de gebruikerslijst in het beheerscherm)"
+  MI_ID="$(az functionapp identity assign -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --query principalId -o tsv --only-show-errors)" || fout "Managed identity aanzetten mislukt."
+  GRAPH_SP_ID="$(az ad sp show --id "$GRAPH_APP_ID" --query id -o tsv --only-show-errors)" ||
+    fout "Microsoft Graph niet gevonden in Entra."
+  BESTAAND="$(az rest --method GET --uri "$GRAPH/servicePrincipals/$MI_ID/appRoleAssignments" \
+    --query "value[].appRoleId" -o tsv --only-show-errors 2>/dev/null || true)"
+  graph_ok=true
+  for rol in $GRAPH_ROLLEN; do
+    if grep -q "$rol" <<<"$BESTAAND"; then continue; fi
+    if ! az rest --method POST --uri "$GRAPH/servicePrincipals/$MI_ID/appRoleAssignments" \
+         --headers "Content-Type=application/json" \
+         --body "{\"principalId\":\"$MI_ID\",\"resourceId\":\"$GRAPH_SP_ID\",\"appRoleId\":\"$rol\"}" \
+         --only-show-errors >/dev/null 2>&1; then
+      graph_ok=false
+    fi
+  done
+  if [[ "$graph_ok" == true ]]; then
+    info "In orde."
+  else
+    info "LET OP: Graph-rechten konden niet (allemaal) worden gegeven. Daarvoor is de rol"
+    info "Privileged Role Administrator of Global Administrator nodig. Zonder deze rechten"
+    info "toont het beheerscherm alleen gebruikers die al eens hebben ingelogd of zijn ingesteld."
+  fi
 
   # ---------- App settings ----------
   stap "Instellingen"
@@ -246,38 +291,50 @@ if [[ "$ALLEEN_CODE" == false ]]; then
   chmod 600 "$SETTINGS_FILE"
   trap 'rm -f "$SETTINGS_FILE"' EXIT
 
-  export TENANT_ID CLIENT_ID_VANHIER CLIENT_ID_KAAPHOORN
+  # Versleutelsleutel voor persoonlijke gegevens: alleen aanmaken als hij nog niet
+  # bestaat. NOOIT vervangen: dan zijn alle opgeslagen persoonlijke gegevens onleesbaar.
+  heeft_versleuteling="$(az functionapp config appsettings list -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
+    --query "[?name=='TWINFIELD_VERSLEUTELING'].name | [0]" -o tsv)"
+  NIEUWE_VERSLEUTELING=""
+  if [[ -z "$heeft_versleuteling" ]]; then
+    NIEUWE_VERSLEUTELING="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')"
+    info "Nieuwe versleutelsleutel aangemaakt voor persoonlijke gegevens."
+  fi
+
+  TWINFIELD_STORAGE_CS="$(az storage account show-connection-string -g "$RESOURCE_GROUP" -n "$STORAGE_ACCOUNT" \
+    --query connectionString -o tsv --only-show-errors)" || fout "Verbindingsgegevens van de storage niet opgehaald."
+
+  export TENANT_ID CLIENT_ID_VANHIER CLIENT_ID_KAAPHOORN CLIENT_ID_BEHEER TWINFIELD_STORAGE_CS NIEUWE_VERSLEUTELING
 
   if [[ -z "$heeft_gegevens" || "$GEGEVENS_OPNIEUW" == true ]]; then
-    info "Voer de gegevens van het Twinfield-account in (worden niet getoond of opgeslagen op deze Mac)."
+    info "Voer de gegevens van het ALGEMENE Twinfield-account in (worden niet getoond of opgeslagen op deze Mac)."
     read -r -p "    Gebruikersnaam (e-mailadres): " TF_USER
     read -r -s -p "    Wachtwoord: " TF_PASS; echo
     read -r -s -p "    Authenticator-sleutel (base32): " TF_TOTP; echo
     [[ -n "$TF_USER" && -n "$TF_PASS" && -n "$TF_TOTP" ]] || fout "Alle drie de gegevens zijn verplicht."
     export TF_USER TF_PASS TF_TOTP
-    node -e '
-      const s = {
-        TENANT_ID: process.env.TENANT_ID,
-        TWINFIELD_VANHIER_CLIENT_ID: process.env.CLIENT_ID_VANHIER,
-        TWINFIELD_KAAPHOORN_CLIENT_ID: process.env.CLIENT_ID_KAAPHOORN,
-        TWINFIELD_USERNAME: process.env.TF_USER,
-        TWINFIELD_PASSWORD: process.env.TF_PASS,
-        TWINFIELD_TOTP_SECRET: process.env.TF_TOTP.replace(/\s+/g, "").toUpperCase()
-      };
-      require("fs").writeFileSync(process.argv[1], JSON.stringify(s));
-    ' "$SETTINGS_FILE"
-    unset TF_USER TF_PASS TF_TOTP
   else
-    info "Twinfield-gegevens staan al in Azure (gebruik --gegevens om ze te wijzigen)."
-    node -e '
-      const s = {
-        TENANT_ID: process.env.TENANT_ID,
-        TWINFIELD_VANHIER_CLIENT_ID: process.env.CLIENT_ID_VANHIER,
-        TWINFIELD_KAAPHOORN_CLIENT_ID: process.env.CLIENT_ID_KAAPHOORN
-      };
-      require("fs").writeFileSync(process.argv[1], JSON.stringify(s));
-    ' "$SETTINGS_FILE"
+    info "Algemene Twinfield-gegevens staan al in Azure (gebruik --gegevens om ze te wijzigen)."
   fi
+
+  node -e '
+    const e = process.env;
+    const s = {
+      TENANT_ID: e.TENANT_ID,
+      TWINFIELD_VANHIER_CLIENT_ID: e.CLIENT_ID_VANHIER,
+      TWINFIELD_KAAPHOORN_CLIENT_ID: e.CLIENT_ID_KAAPHOORN,
+      TWINFIELD_BEHEER_CLIENT_ID: e.CLIENT_ID_BEHEER,
+      TWINFIELD_STORAGE: e.TWINFIELD_STORAGE_CS
+    };
+    if (e.NIEUWE_VERSLEUTELING) s.TWINFIELD_VERSLEUTELING = e.NIEUWE_VERSLEUTELING;
+    if (e.TF_USER) {
+      s.TWINFIELD_USERNAME = e.TF_USER;
+      s.TWINFIELD_PASSWORD = e.TF_PASS;
+      s.TWINFIELD_TOTP_SECRET = e.TF_TOTP.replace(/\s+/g, "").toUpperCase();
+    }
+    require("fs").writeFileSync(process.argv[1], JSON.stringify(s));
+  ' "$SETTINGS_FILE"
+  unset TF_USER TF_PASS TF_TOTP TWINFIELD_STORAGE_CS NIEUWE_VERSLEUTELING
 
   az functionapp config appsettings set -g "$RESOURCE_GROUP" -n "$FUNCTION_APP" \
     --settings "@$SETTINGS_FILE" --only-show-errors >/dev/null
@@ -335,6 +392,7 @@ FUNCTION_URL="https://$HOST/api/GetTwinfieldLogin"
 if [[ "$ALLEEN_CODE" == false ]]; then
   stap "Extensie-config bijwerken"
   export FUNCTION_URL HOST CONFIG_JS="$REPO_DIR/extension/config.js" MANIFEST="$REPO_DIR/extension/manifest.json"
+  export BEHEER_JS="$REPO_DIR/twinfield-beheer/config.js" CLIENT_ID_BEHEER
   node -e '
     const fs = require("fs");
     let c = fs.readFileSync(process.env.CONFIG_JS, "utf8");
@@ -347,8 +405,13 @@ if [[ "$ALLEEN_CODE" == false ]]; then
     // Vervangt de func-...-host, of een lege "https:///*" van een eerdere mislukte run.
     m = m.replace(/https:\/\/(func-[^"]*\.azurewebsites\.net)?\/\*/, `https://${process.env.HOST}/*`);
     fs.writeFileSync(process.env.MANIFEST, m);
+
+    let b = fs.readFileSync(process.env.BEHEER_JS, "utf8");
+    b = b.replace(/(clientId:\s*")[^"]*(")/, `$1${process.env.CLIENT_ID_BEHEER}$2`);
+    b = b.replace(/(apiBasis:\s*")[^"]*(")/, `$1https://${process.env.HOST}/api$2`);
+    fs.writeFileSync(process.env.BEHEER_JS, b);
   '
-  info "extension/config.js en extension/manifest.json bijgewerkt."
+  info "extension/config.js, extension/manifest.json en twinfield-beheer/config.js bijgewerkt."
 fi
 
 # ---------- Controle ----------
@@ -369,10 +432,13 @@ Klaar.
   Function URL:        $FUNCTION_URL
   $APP_VANHIER:   ${CLIENT_ID_VANHIER:-(ongewijzigd)}
   $APP_KAAPHOORN: ${CLIENT_ID_KAAPHOORN:-(ongewijzigd)}
+  $APP_BEHEER:    ${CLIENT_ID_BEHEER:-(ongewijzigd)}
+  Beheerscherm:        $REDIRECT_BEHEER
 
 Volgende stappen:
   1. Wijs gebruikers of groepen toe in Entra > Bedrijfsapplicaties >
      "$APP_VANHIER" en "$APP_KAAPHOORN" > Gebruikers en groepen.
-  2. Commit en push de bijgewerkte extension/config.js en manifest.json
-     (git status laat zien of er iets is gewijzigd).
+  2. Wijs de beheerders (groep) toe aan "$APP_BEHEER".
+  3. Commit en push de bijgewerkte extension/config.js, manifest.json en
+     twinfield-beheer/config.js (git status laat zien wat er is gewijzigd).
 EOF

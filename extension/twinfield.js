@@ -37,10 +37,21 @@
             }
         });
 
+        // Formulier op de startpagina: gegevens doorsturen naar de service worker.
+        document.addEventListener("vanhier-twinfield-gegevens", (event) => {
+            let gegevens;
+            try { gegevens = JSON.parse(event.detail); } catch { return; }
+            chrome.runtime.sendMessage({ type: "twinfield-gegevens-opslaan", omgeving, gegevens });
+        });
+
         document.documentElement.dataset.vanhierExtensie = "1";
         naarPagina({ extensie: true });
 
-        chrome.runtime.sendMessage({ type: "start-twinfield-login", omgeving });
+        const wijzigen = new URLSearchParams(location.search).has("wijzigen");
+        chrome.runtime.sendMessage({
+            type: wijzigen ? "twinfield-wijzigen" : "start-twinfield-login",
+            omgeving
+        });
         return;
     }
 

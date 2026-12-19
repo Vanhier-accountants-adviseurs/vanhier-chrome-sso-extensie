@@ -159,12 +159,19 @@
     return heeft ? el("span", { class: "mono", text: "••••••••" }) : el("span", { class: "gedempt", text: "Niet ingevuld" });
   }
 
+  // Geen sleutel maar wel ingelogd: de gebruiker vult de code zelf in.
+  function sleutelCel(g) {
+    if (g.heeftSleutel) return verborgen(true);
+    if (g.username && g.heeftWachtwoord) return el("span", { class: "gedempt", text: "Code handmatig" });
+    return verborgen(false);
+  }
+
   function rij(g) {
     const tr = el("tr");
     const wwCel = el("td", {}, verborgen(g.heeftWachtwoord));
-    const slCel = el("td", {}, verborgen(g.heeftSleutel));
+    const slCel = el("td", {}, sleutelCel(g));
     const persoonlijk = g.modus !== "algemeen";
-    const ingesteld = g.username && g.heeftWachtwoord && g.heeftSleutel;
+    const ingesteld = g.username && g.heeftWachtwoord;
 
     const modusKnop = (modus, tekst) => el("button", {
       type: "button",
@@ -216,7 +223,7 @@
 
     const metToegang = gebruikers.filter(g => g.heeftToegang).length;
     const persoonlijk = gebruikers.filter(g => g.modus !== "algemeen");
-    const ingesteld = persoonlijk.filter(g => g.username && g.heeftWachtwoord && g.heeftSleutel).length;
+    const ingesteld = persoonlijk.filter(g => g.username && g.heeftWachtwoord).length;
     $("samenvatting").replaceChildren(
       el("span", {}, el("strong", { text: String(metToegang) }), " met toegang"),
       el("span", {}, el("strong", { text: String(persoonlijk.length) }), " persoonlijk, waarvan ",
@@ -286,7 +293,7 @@
     const a = algemeen;
     $("algemeen-username").replaceChildren(a.username ? el("span", { class: "mono", text: a.username }) : el("span", { class: "gedempt", text: "Niet ingevuld" }));
     $("algemeen-password").replaceChildren(verborgen(a.heeftWachtwoord));
-    $("algemeen-sleutel").replaceChildren(verborgen(a.heeftSleutel));
+    $("algemeen-sleutel").replaceChildren(a.heeftSleutel ? verborgen(true) : el("span", { class: "gedempt", text: "Code handmatig" }));
     $("algemeen-bijgewerkt").textContent = a.bron === "beheer"
       ? `${datum(a.bijgewerktOp)} door ${a.bijgewerktDoor}`
       : "Uit de Azure-instellingen (nog niet hier ingesteld)";
@@ -372,7 +379,7 @@
       clearTimeout(Number(knop.dataset.timer));
       delete knop.dataset.zichtbaar;
       wwCel.replaceChildren(verborgen(g.heeftWachtwoord));
-      slCel.replaceChildren(verborgen(g.heeftSleutel));
+      slCel.replaceChildren(sleutelCel(g));
       knop.textContent = "Tonen";
     };
 

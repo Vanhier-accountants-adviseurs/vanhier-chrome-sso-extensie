@@ -107,7 +107,7 @@ test("gebruiker vult eigen gegevens in en logt daarmee in", async () => {
   assert.ok(!JSON.stringify(opgeslagen).includes(SLEUTEL_ANNA), "sleutel versleuteld");
 
   const l = await login(verzoek({ token: maakToken(), query: { omgeving: "vanhier" } }), ctx);
-  assert.deepEqual(l.jsonBody, { username: "anna@twinfield.nl", password: "Anna-wachtwoord!" });
+  assert.deepEqual(l.jsonBody, { username: "anna@twinfield.nl", password: "Anna-wachtwoord!", heeftSleutel: true });
 
   const o = await login(verzoek({ token: maakToken(), query: { omgeving: "vanhier", onderdeel: "otp" } }), ctx);
   const mogelijk = [totp(SLEUTEL_ANNA, Date.now()), totp(SLEUTEL_ANNA, Date.now() - 30_000), totp(SLEUTEL_ANNA, Date.now() + 30_000)];
@@ -121,7 +121,8 @@ test("gegevens per omgeving gescheiden", async () => {
 
 test("ongeldige invoer wordt geweigerd", async () => {
   const stuur = (body) => gegevens(verzoek({ token: maakToken(), method: "POST", query: { omgeving: "vanhier" }, body }), ctx);
-  assert.equal((await stuur({ username: "a", password: "b", sleutel: "" })).status, 400);
+  assert.equal((await stuur({ username: "a", password: "", sleutel: "" })).status, 400, "wachtwoord verplicht");
+  assert.equal((await stuur({ username: "", password: "b" })).status, 400, "gebruikersnaam verplicht");
   assert.equal((await stuur({ username: "a", password: "b", sleutel: "niet-base32-189!" })).status, 400);
   assert.equal((await stuur({ username: "a", password: "b", sleutel: "ABCD" })).status, 400, "te korte sleutel");
 });
@@ -157,14 +158,14 @@ test("beheer: modus algemeen -> gedeeld account", async () => {
   assert.equal((await B("modus", { omgeving: "vanhier", oid: BOB, modus: "algemeen", naam: "Bob Jansen" })).status, 200);
   const bobToken = maakToken({ oid: BOB, preferred_username: "bob@vanhier.nl" });
   const r = await login(verzoek({ token: bobToken, query: { omgeving: "vanhier" } }), ctx);
-  assert.deepEqual(r.jsonBody, { username: "algemeen@vanhier.nl", password: "algemeen-geheim" });
+  assert.deepEqual(r.jsonBody, { username: "algemeen@vanhier.nl", password: "algemeen-geheim", heeftSleutel: true });
   assert.equal((await B("modus", { omgeving: "vanhier", oid: BOB, modus: "baas" })).status, 400);
 });
 
 test("beheer: gegevens deels wijzigen laat de rest staan", async () => {
   assert.equal((await B("gegevens", { omgeving: "vanhier", oid: ANNA, password: "Nieuw-wachtwoord" })).status, 200);
   const l = await login(verzoek({ token: maakToken(), query: { omgeving: "vanhier" } }), ctx);
-  assert.deepEqual(l.jsonBody, { username: "anna@twinfield.nl", password: "Nieuw-wachtwoord" });
+  assert.deepEqual(l.jsonBody, { username: "anna@twinfield.nl", password: "Nieuw-wachtwoord", heeftSleutel: true });
   assert.equal((await B("gegevens", { omgeving: "vanhier", oid: ANNA })).status, 400, "niets ingevuld");
 });
 
@@ -215,7 +216,7 @@ test("algemeen: alleen wachtwoord wijzigen, rest uit app settings overgenomen", 
   // Bob staat op algemeen (zie eerdere test) en krijgt het nieuwe wachtwoord
   const bobToken = maakToken({ oid: BOB, preferred_username: "bob@vanhier.nl" });
   const l = await login(verzoek({ token: bobToken, query: { omgeving: "vanhier" } }), ctx);
-  assert.deepEqual(l.jsonBody, { username: "algemeen@vanhier.nl", password: "Nieuw-algemeen" });
+  assert.deepEqual(l.jsonBody, { username: "algemeen@vanhier.nl", password: "Nieuw-algemeen", heeftSleutel: true });
 
   const o = await login(verzoek({ token: bobToken, query: { omgeving: "vanhier", onderdeel: "otp" } }), ctx);
   const s = process.env.TWINFIELD_TOTP_SECRET;
@@ -235,4 +236,24 @@ test("algemeen: nieuwe sleutel en tonen (gelogd); niet zichtbaar in gebruikersli
   assert.ok(!lijst.jsonBody.gebruikers.some(g => g.oid === "algemeen"));
   assert.equal((await B("algemeen", {})).status, 400, "niets ingevuld");
   assert.equal((await B("algemeen", { sleutel: "ABC" })).status, 400, "ongeldige sleutel");
+});
+
+// ---------- Zonder sleutel ----------
+test("zonder sleutel: inloggen werkt, code vult gebruiker zelf in", async () => {
+  const carla = "cccccccc-1111-0000-0000-00000000000c";
+  const t = maakToken({ aud: KAAPHOORN, oid: carla, preferred_username: "carla@vanhier.nl" });
+  const r = await gegevens(verzoek({ token: t, method: "POST", query: { omgeving: "kaaphoorn" },
+    body: { username: "carla@twinfield.nl", password: "Carla!" } }), ctx);
+  assert.equal(r.status, 200, "sleutel niet verplicht");
+
+  const l = await login(verzoek({ token: t, query: { omgeving: "kaaphoorn" } }), ctx);
+  assert.deepEqual(l.jsonBody, { username: "carla@twinfield.nl", password: "Carla!", heeftSleutel: false });
+
+  const o = await login(verzoek({ token: t, query: { omgeving: "kaaphoorn", onderdeel: "otp" } }), ctx);
+  assert.deepEqual(o.jsonBody, { totpCode: null, handmatig: true });
+
+  const lijst = await B("gebruikers", undefined, "GET", { omgeving: "kaaphoorn" });
+  const c = lijst.jsonBody.gebruikers.find(g => g.oid === carla);
+  assert.equal(c.heeftSleutel, false);
+  assert.equal(c.heeftWachtwoord, true);
 });

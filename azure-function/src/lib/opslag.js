@@ -106,7 +106,8 @@ async function haalGebruiker(omgeving, oid) {
   const s = samenvatting(oid, e);
   return {
     ...s,
-    ingesteld: !!(s.username && s.heeftWachtwoord && s.heeftSleutel),
+    // Sleutel is optioneel: zonder sleutel vult de gebruiker de code zelf in.
+    ingesteld: !!(s.username && s.heeftWachtwoord),
     password: () => ontsleutel(e?.passwordEnc),
     sleutel: () => ontsleutel(e?.sleutelEnc)
   };
@@ -167,12 +168,12 @@ const ALGEMEEN = ["_algemeen", "algemeen"];
 async function haalAlgemeen() {
   const e = await backend().lees(...ALGEMEEN);
 
-  if (e && e.username && e.passwordEnc && e.sleutelEnc) {
+  if (e && e.username && e.passwordEnc) {
     return {
       bron: "beheer",
       username: e.username,
       heeftWachtwoord: true,
-      heeftSleutel: true,
+      heeftSleutel: !!e.sleutelEnc,
       bijgewerktOp: e.bijgewerktOp || null,
       bijgewerktDoor: e.bijgewerktDoor || null,
       password: () => ontsleutel(e.passwordEnc),

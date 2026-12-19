@@ -47,7 +47,7 @@
     formulierFout.hidden = true;
 
     $("formulier-uitleg").textContent = wijzigen
-      ? "Pas je persoonlijke Twinfield-gegevens aan. Vul alle drie de velden opnieuw in."
+      ? "Pas je persoonlijke Twinfield-gegevens aan. Laat je de sleutel leeg, dan blijft de huidige sleutel staan."
       : "Log de eerste keer in met je eigen Twinfield-account. Daarna gaat inloggen automatisch.";
     $("formulier-algemeen").hidden = modus !== "algemeen";
 
@@ -88,19 +88,21 @@
       sleutel: schoneSleutel(velden.sleutel.value)
     };
 
+    // Gebruikersnaam en wachtwoord zijn verplicht; de sleutel is optioneel.
     let eersteLeeg = null;
-    for (const [naam, veld] of Object.entries(velden)) {
+    for (const naam of ["username", "password"]) {
       const leeg = !gegevens[naam];
-      veld.setAttribute("aria-invalid", leeg ? "true" : "false");
-      if (leeg && !eersteLeeg) eersteLeeg = veld;
+      velden[naam].setAttribute("aria-invalid", leeg ? "true" : "false");
+      if (leeg && !eersteLeeg) eersteLeeg = velden[naam];
     }
+    velden.sleutel.setAttribute("aria-invalid", "false");
     if (eersteLeeg) {
-      toonFormulierFout("Vul alle drie de velden in.");
+      toonFormulierFout("Vul je gebruikersnaam en wachtwoord in.");
       eersteLeeg.focus();
       return;
     }
 
-    if (!/^[A-Z2-7]{16,}=*$/.test(gegevens.sleutel)) {
+    if (gegevens.sleutel && !/^[A-Z2-7]{16,}=*$/.test(gegevens.sleutel)) {
       velden.sleutel.setAttribute("aria-invalid", "true");
       toonFormulierFout("De sleutel lijkt niet te kloppen. Hij bestaat uit letters A-Z en cijfers 2-7, meestal 16 tekens of meer.");
       velden.sleutel.focus();

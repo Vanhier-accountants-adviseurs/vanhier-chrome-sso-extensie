@@ -80,6 +80,8 @@ async function startTwinfieldLogin(tabId, omgeving) {
     kaart: instellingen.kaart,
     username: data.username,
     password: data.password,
+    // Zonder authenticator-sleutel vult de gebruiker de code zelf in.
+    heeftSleutel: data.heeftSleutel !== false,
     gestartOp: Date.now(),
     tabId,
     gedaan: {}
@@ -101,6 +103,7 @@ let twinfieldOtpVooraf = null;
 
 function twinfieldOtpOphalen(omgeving) {
   const promise = callTwinfieldFunction(omgeving, "otp").then(otp => {
+    if (otp.handmatig) return { code: null, opgehaaldOp: Date.now() };
     if (!otp.totpCode) throw new Error("De server gaf geen verificatiecode terug.");
     return { code: otp.totpCode, opgehaaldOp: Date.now() };
   });
@@ -119,7 +122,7 @@ async function twinfieldOtp(omgeving) {
     try {
       const vooraf = await twinfieldOtpVooraf;
       twinfieldOtpVooraf = null;
-      if (twinfieldOtpNogGeldig(vooraf)) return vooraf.code;
+      if (vooraf.code === null || twinfieldOtpNogGeldig(vooraf)) return vooraf.code;
     } catch {
       twinfieldOtpVooraf = null;
     }
@@ -143,12 +146,14 @@ async function twinfieldClaim(sender, stap) {
   if (stap === "gebruikersnaam") return { ok: true, waarde: state.username };
   if (stap === "wachtwoord") return { ok: true, waarde: state.password };
 
-  if (stap === "omgeving") {
+  if (stap === "omgeving" && state.heeftSleutel) {
     twinfieldOtpVooraf = twinfieldOtpOphalen(state.omgeving);
   }
 
   if (stap === "code") {
-    return { ok: true, waarde: await twinfieldOtp(state.omgeving) };
+    const code = state.heeftSleutel ? await twinfieldOtp(state.omgeving) : null;
+    // Geen sleutel: de gebruiker vult de code zelf in.
+    return code ? { ok: true, waarde: code } : { ok: true, handmatig: true };
   }
 
   return { ok: true };

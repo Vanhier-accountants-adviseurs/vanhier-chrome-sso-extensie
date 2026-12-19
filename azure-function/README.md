@@ -19,7 +19,8 @@ en de API voor het Twinfield-beheerscherm.
 Per gebruiker en per omgeving (Vanhier BV, Kaap Hoorn):
 
 - **Persoonlijk** (standaard): de gebruiker vult bij de eerste keer zelf gebruikersnaam,
-  wachtwoord en authenticator-sleutel in op de startpagina. Wijzigen kan via
+  wachtwoord en (optioneel) de authenticator-sleutel in op de startpagina. Zonder sleutel
+  vult de extensie alles in behalve de verificatiecode; die typt de gebruiker zelf over. Wijzigen kan via
   `…/start-twinfield-vanhier/?wijzigen=1`, of door een beheerder.
 - **Algemeen**: het gedeelde account, voor beide omgevingen. In te stellen in het
   beheerscherm (blok "Algemene inlog"); zolang dat niet is gedaan, gelden de app settings

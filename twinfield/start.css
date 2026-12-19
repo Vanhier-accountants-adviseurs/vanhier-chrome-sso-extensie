@@ -141,6 +141,7 @@ h1 {
 .formulier input[aria-invalid="true"] { border-color: var(--rood); }
 .formulier .knoppen { margin-top: 18px; }
 .formulier .knoppen button { flex: 1; padding: 11px 14px; }
+.optioneel { font-weight: 400; color: var(--grijs); }
 .uitleg { margin: 0; font-size: 14px; line-height: 1.5; color: #1d3d6b; }
 .opmerking {
   margin: 12px 0 0;

@@ -153,6 +153,14 @@
 
     async function invullenEnKlikken(stap, input, knop, naam) {
         const antwoord = await claim(stap);
+
+        // Geen authenticator-sleutel ingesteld: de gebruiker vult de code zelf in.
+        if (antwoord?.ok && antwoord.handmatig) {
+            console.log(`Twinfield SSO: ${stap} handmatig invullen`);
+            input.focus();
+            return;
+        }
+
         if (!antwoord?.ok || !antwoord.waarde) return;
 
         console.log(`Twinfield SSO: ${stap}`);

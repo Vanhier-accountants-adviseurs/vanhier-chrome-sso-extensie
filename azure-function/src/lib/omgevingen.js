@@ -40,8 +40,10 @@ function controleerGegevens({ username, password, sleutel }, verplicht = true) {
     sleutel: typeof sleutel === "string" ? sleutel.replace(/[\s-]+/g, "").toUpperCase() : ""
   };
 
-  if (verplicht && (!uit.username || !uit.password || !uit.sleutel)) {
-    return { fout: "Vul gebruikersnaam, wachtwoord en sleutel in." };
+  // De authenticator-sleutel is optioneel: zonder sleutel vult de gebruiker
+  // de code zelf in op het codescherm.
+  if (verplicht && (!uit.username || !uit.password)) {
+    return { fout: "Vul gebruikersnaam en wachtwoord in." };
   }
   if (uit.username.length > 200 || uit.password.length > 200) {
     return { fout: "Gebruikersnaam of wachtwoord is te lang." };

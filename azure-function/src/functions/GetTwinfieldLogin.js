@@ -52,12 +52,19 @@ async function handler(request, context) {
     return antwoord(200, { modus: rec.modus, ingesteld: rec.ingesteld, username: rec.username });
   }
 
+  // Geen sleutel ingesteld: geen code; de gebruiker vult hem zelf in.
+  const code = async (sleutel) => antwoord(200, sleutel
+    ? { totpCode: await verseCode(sleutel) }
+    : { totpCode: null, handmatig: true });
+
   if (rec.modus === "algemeen") {
     const algemeen = await opslag.haalAlgemeen();
-    if (onderdeel === "otp") {
-      return antwoord(200, { totpCode: await verseCode(algemeen.sleutel()) });
-    }
-    return antwoord(200, { username: algemeen.username, password: algemeen.password() });
+    if (onderdeel === "otp") return code(algemeen.sleutel());
+    return antwoord(200, {
+      username: algemeen.username,
+      password: algemeen.password(),
+      heeftSleutel: algemeen.heeftSleutel
+    });
   }
 
   if (!rec.ingesteld) {
@@ -68,11 +75,9 @@ async function handler(request, context) {
     });
   }
 
-  if (onderdeel === "otp") {
-    return antwoord(200, { totpCode: await verseCode(rec.sleutel()) });
-  }
+  if (onderdeel === "otp") return code(rec.sleutel());
 
-  return antwoord(200, { username: rec.username, password: rec.password() });
+  return antwoord(200, { username: rec.username, password: rec.password(), heeftSleutel: rec.heeftSleutel });
 }
 
 app.http("GetTwinfieldLogin", {

@@ -40,9 +40,9 @@
       <label for="veld-password">Wachtwoord</label>
       <input id="veld-password" name="password" type="password" autocomplete="off" required>
 
-      <label for="veld-sleutel">Authenticator-sleutel</label>
-      <input id="veld-sleutel" name="sleutel" type="text" autocomplete="off" spellcheck="false" placeholder="Bijv. JBSW Y3DP EHPK 3PXP" required>
-      <p class="hulp">De geheime sleutel die je krijgt bij het instellen van de authenticator in je Wolters Kluwer-account (kies daar <em>handmatig invoeren</em> in plaats van de QR-code). Een <code>otpauth://</code>-link plakken mag ook.</p>
+      <label for="veld-sleutel">Authenticator-sleutel <span class="optioneel">(optioneel)</span></label>
+      <input id="veld-sleutel" name="sleutel" type="text" autocomplete="off" spellcheck="false" placeholder="Bijv. JBSW Y3DP EHPK 3PXP">
+      <p class="hulp">Met de sleutel wordt ook de verificatiecode automatisch ingevuld. Laat je hem leeg, dan typ je de code zelf over uit je authenticator-app. De sleutel krijg je bij het instellen van de authenticator in je Wolters Kluwer-account (kies daar <em>handmatig invoeren</em> in plaats van de QR-code). Een <code>otpauth://</code>-link plakken mag ook.</p>
 
       <p class="formulier-fout" id="formulier-fout" role="alert" hidden></p>
 
